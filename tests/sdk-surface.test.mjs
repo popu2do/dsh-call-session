@@ -339,10 +339,11 @@ test('undeclared arguments: a tool that declares no properties closes its input 
 });
 
 test('undeclared arguments: the six shipped tools accept an empty argument object (ADR-0039 4.3, #52)', async () => {
-  // 夹具证明的是闸门自己的分支；这里再钉住真实装配：不建适配器、不挂 store 时，
-  // 空参数必须照常流到各自的执行体（其余参数校验照常抛 [InvalidParameter]，但从未声明过的空对象不算违规）。
+  // 空对象是合法调用：没有任何原生工具声明 required，闸门只拒绝「从未声明过」的键，而空对象一个都没有。
+  // 断言必须看到工具自己的校验或执行：只判「没报 undeclared」在闸门失效时仍然成立，属伪断言。
   const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
   assert.equal(tools.length, 6);
+  const reachedOwnValidators = [];
   for (const tool of tools) {
     let error = null;
     try {
@@ -350,8 +351,31 @@ test('undeclared arguments: the six shipped tools accept an empty argument objec
     } catch (err) {
       error = err;
     }
-    assert.ok(error === null || !/undeclared parameter/.test(error.message), tool.name + ' must not reject {} as undeclared: ' + error?.message);
+    assert.doesNotMatch(
+      error?.message ?? '',
+      /undeclared parameter/,
+      tool.name + ' must not reject {} as undeclared: ' + error?.message
+    );
+    // 缺参的工具必须以各自的业务报文拒绝，报文里带工具名和它自己的理由；
+    // 缺适配器的装配下执行体会自己抛错，那也说明调用穿过了闸门，记下来但不算业务校验
+    if (error) {
+      assert.doesNotMatch(
+        error.message,
+        /declared parameter/,
+        tool.name + ' must fail on its own terms, got: ' + error.message
+      );
+      if (error.message.startsWith('[InvalidParameter] ' + tool.name + ': ')) {
+        reachedOwnValidators.push(tool.name);
+      }
+    }
   }
+  // 无适配器装配下，只有 session_call 的校验发生在适配器之前；其余工具或抛缺适配器错误、或自行放行。
+  // 这条把现状钉成可读的事实：空对象一律穿过了闸门，没有任何一个停在 undeclared 拒绝上。
+  assert.deepEqual(
+    reachedOwnValidators,
+    ['session_call'],
+    'an empty object must reach the tools themselves; only session_call validates before the adapter: ' + JSON.stringify(reachedOwnValidators)
+  );
 });
 
 test('board_post/ttl and board_list/limit: clamp bounds stay single-sourced and clamp instead of rejecting (ADR-0043 4.1)', async () => {

@@ -109,7 +109,7 @@ A tool whose input schema declares a keyword outside the host subset renders as 
 
 ### 5.2 Negative Consequences (Tradeoffs & Mitigations)
 - **Disclosure split**: bounds no longer appear in the schema, so a schema reader sees only prose.
-  - *Mitigation*: the bound is restated in the parameter description, which the host renders as a doc comment above the field.
+  - *Mitigation*: the bound is restated in the parameter description, which the host renders as a doc comment above the field, and both catalogs read the number from the constant that enforces it (`POST_BOUNDS`, `CLAMP_BOUNDS`, `TARGET_SESSION_ID_BOUNDS`, `PEER_SESSION_CONSTANTS`), so a changed limit reaches the reader without a second edit.
 - **Runtime validation grows**: validators must cover what the schema used to express.
   - *Mitigation*: one test per bound, colocated with the existing `session_call` message-length and `ttl` checks.
 - **Clamped bounds read as no bound**: `wait_ms`, `board_post.ttl`, and `board_list.limit` are clamped rather than rejected, so the schema and the description cannot promise a range the caller would see enforced.
@@ -128,6 +128,8 @@ A tool whose input schema declares a keyword outside the host subset renders as 
 ### 6.1 Automated Verification Suite
 - **Unit / Contract Tests**: `tests/sdk-surface.test.mjs` renders every native tool's `parameters` through the host `jsonSchemaToTs` and asserts a structured type for all six, asserts the rejection names every declared key of every tool, asserts each runtime-owned bound at its edge and one step past it, and asserts that every bound removed from a schema is restated in the parameter description.
 - **Integration / Smoke Tests**: `npm test` runs the full suite against the assembly-time wrappers, so a bound that lost both its schema and its runtime check fails there.
+- **Clamped Bounds**: `board_post/ttl` is asserted on its own, not folded into the rejected-cap case. Zero and negative values must land on `CLAMP_BOUNDS.DEFAULT_TTL_SECONDS`, a value ten times the ceiling must land on `CLAMP_BOUNDS.MAX_TTL_SECONDS`, and none of the three may reject; the effective lifetime is read back from the returned `expiresAt` minus `createdAt`, so the assertion follows the value the store actually wrote.
+- **Empty Argument Object**: no native tool declares `required`, so `{}` is a legal call. The suite asserts that none of the six tools rejects it as an undeclared parameter — the guard rejects only keys that were never declared, and an empty object declares none.
 - **Fault Injection / Boundary Tests**: a fixture schema carrying `minLength` must render as `unknown` while the same shape without it renders structured, so the rendering assertion is proven red-capable in-suite; it is also observed red whenever a real bound keyword returns to a schema.
 - **Host Renderer Availability**: the render tests need the host generator. They resolve it from `DSH_HOST_PTC_ENTRY`, then the installed `@deepseek-ai/dsh-tool-executor-ptc`, then the host package's own dependency tree. When none resolves, the rendering tests skip rather than pass silently, so a machine without a host shows two skips instead of a green suite.
 
@@ -137,6 +139,7 @@ A tool whose input schema declares a keyword outside the host subset renders as 
 - [ ] Rejection messages list declared keys.
 - [ ] Rendering suite covers all six tools.
 - [ ] Clamp ceilings are single-sourced and pinned by a test.
+- [ ] Every bound restated in a description is interpolated from its constant, not typed as a literal.
 
 ---
 
