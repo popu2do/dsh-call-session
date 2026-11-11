@@ -582,7 +582,7 @@ test('SessionDirectory.prototype.query: 完整状态统计与元数据汇总契�
   const res = dir.query({}, { agent: callerAgent });
 
   assert.equal(res.success, true);
-  assert.equal(res.count, 3);
+  assert.equal(res.totalCount, 3);
   assert.equal(res.totalCount, 3);
   assert.equal(res.activeCount, 2);
   assert.equal(res.idleCount, 1);
@@ -591,7 +591,7 @@ test('SessionDirectory.prototype.query: 完整状态统计与元数据汇总契�
 
   // 跨工作区查询
   const globalRes = dir.query({ cross_workspace: true }, { agent: callerAgent });
-  assert.equal(globalRes.count, 4);
+  assert.equal(globalRes.totalCount, 4);
   assert.equal(globalRes.totalCount, 4);
   assert.equal(globalRes.activeCount, 3);
   assert.equal(globalRes.idleCount, 1);
@@ -616,13 +616,13 @@ test('executeSessionQuery 模块函数导出: 兼容对象参数与位置参数�
     args: { running_only: true },
     exec: { agent: caller }
   });
-  assert.equal(objRes.count, 1);
+  assert.equal(objRes.totalCount, 1);
   assert.equal(objRes.activeCount, 1);
   assert.equal(objRes.idleCount, 0);
 
   // 2. 位置参数形式
   const posRes = executeSessionQuery(ctx, {}, { agent: caller });
-  assert.equal(posRes.count, 2);
+  assert.equal(posRes.totalCount, 2);
   assert.equal(posRes.activeCount, 1);
   assert.equal(posRes.idleCount, 1);
 });
@@ -638,31 +638,31 @@ test('SessionDirectory.prototype.executeSessionQuery & SessionDirectory.executeS
 
   // 1. 实例方法双位置参数
   const instPos = dir.executeSessionQuery({ running_only: true }, { agent: caller });
-  assert.equal(instPos.count, 1);
+  assert.equal(instPos.totalCount, 1);
   assert.equal(instPos.activeCount, 1);
 
   // 2. 实例方法单对象包裹
   const instObj = dir.executeSessionQuery({ args: { running_only: false }, exec: { agent: caller } });
-  assert.equal(instObj.count, 2);
+  assert.equal(instObj.totalCount, 2);
 
   // 3. 静态方法三位置参数
   const statPos = SessionDirectory.executeSessionQuery(ctx, { running_only: true }, { agent: caller });
-  assert.equal(statPos.count, 1);
+  assert.equal(statPos.totalCount, 1);
   assert.equal(statPos.activeCount, 1);
 
   // 4. 静态方法单对象包裹
   const statObj = SessionDirectory.executeSessionQuery({ ctx, args: {}, exec: { agent: caller } });
-  assert.equal(statObj.count, 2);
+  assert.equal(statObj.totalCount, 2);
 
   // 5. 实例方法完整包裹对象（ctx 字段由实例自身承载，不参与重定向）
   const instCtxObj = dir.executeSessionQuery({ ctx, args: { running_only: true }, exec: { agent: caller } });
-  assert.equal(instCtxObj.count, 1);
+  assert.equal(instCtxObj.totalCount, 1);
   assert.equal(instCtxObj.activeCount, 1);
 
   // 6. 静态方法单对象包裹（缺省 ctx，仅传入 args 与 exec，由 exec.agent.ctx 解析 agents）
   caller.ctx = ctx;
   const statNoCtx = SessionDirectory.executeSessionQuery({ args: { cross_workspace: true }, exec: { agent: caller } });
-  assert.equal(statNoCtx.count, 2);
+  assert.equal(statNoCtx.totalCount, 2);
   assert.equal(statNoCtx.scope, 'global');
 });
 
@@ -678,38 +678,38 @@ test('SessionDirectory.prototype.query: 入参规范化、正整数 limit 与边
 
   // 1. limit 校验：非整数与负数回退为默认 50，正整数生效且上限 100
   const floatLimitRes = dir.query({ limit: 0.5 }, { agent: caller });
-  assert.equal(floatLimitRes.count, 2); // 0.5 回退为 50，查出当前工作区所有顶层会话 2 条
+  assert.equal(floatLimitRes.totalCount, 2); // 0.5 回退为 50，查出当前工作区所有顶层会话 2 条
 
   const negLimitRes = dir.query({ limit: -10 }, { agent: caller });
-  assert.equal(negLimitRes.count, 2); // -10 回退为 50
+  assert.equal(negLimitRes.totalCount, 2); // -10 回退为 50
 
   const zeroLimitRes = dir.query({ limit: 0 }, { agent: caller });
-  assert.equal(zeroLimitRes.count, 2); // 0 回退为 50
+  assert.equal(zeroLimitRes.totalCount, 2); // 0 回退为 50
 
   const strLimitRes = dir.query({ limit: '1' }, { agent: caller });
-  assert.equal(strLimitRes.count, 2); // 字符串回退为 50
+  assert.equal(strLimitRes.totalCount, 2); // 字符串回退为 50
 
   const validLimitRes = dir.query({ limit: 1 }, { agent: caller });
-  assert.equal(validLimitRes.count, 1); // 有效正整数限制为 1
+  assert.equal(validLimitRes.totalCount, 1); // 有效正整数限制为 1
 
   // 2. query 检索词修剪与不区分大小写
   const searchRes = dir.query({ query: '   ALPHA   ' }, { agent: caller });
-  assert.equal(searchRes.count, 1);
+  assert.equal(searchRes.totalCount, 1);
   assert.equal(searchRes.sessions[0].sessionId, 's-norm-1');
 
   // 非字符串 query 安全回退为空串（不过滤）
   const nonStrQueryRes = dir.query({ query: 12345 }, { agent: caller });
-  assert.equal(nonStrQueryRes.count, 2);
+  assert.equal(nonStrQueryRes.totalCount, 2);
 
   // 3. top_level_only 为 false 时包含子代理
   const allLevelsRes = dir.query({ top_level_only: false }, { agent: caller });
-  assert.equal(allLevelsRes.count, 3);
+  assert.equal(allLevelsRes.totalCount, 3);
 
   // 4. 服务缺失与空结果容错
   const emptyDir = new SessionDirectory({});
   const emptyRes = emptyDir.query({}, {});
   assert.equal(emptyRes.success, true);
-  assert.equal(emptyRes.count, 0);
+  assert.equal(emptyRes.totalCount, 0);
   assert.equal(emptyRes.activeCount, 0);
   assert.equal(emptyRes.idleCount, 0);
   assert.equal(emptyRes.errorCount, 0);

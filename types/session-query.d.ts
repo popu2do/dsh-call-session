@@ -47,8 +47,6 @@ export interface SessionQueryArgs {
 export interface SessionQueryResult {
   /** 查询操作是否成功 */
   success: boolean;
-  /** 实际匹配到的会话数量 */
-  count: number;
   /** 总会话数量 (ADR-0005) */
   totalCount: number;
   /** 处于活跃运行中状态的会话数量 (ADR-0005) */

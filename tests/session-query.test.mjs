@@ -121,7 +121,7 @@ test('executeSessionQuery: 状态规范化 (running / idle)', () => {
 
   const res = executeSessionQuery({ ctx, args: { cross_workspace: true } });
   assert.equal(res.success, true);
-  assert.equal(res.count, 5);
+  assert.equal(res.totalCount, 5);
 
   const statusMap = Object.fromEntries(res.sessions.map(s => [s.sessionId, s.status]));
   assert.equal(statusMap['sess-running'], 'running');
@@ -143,7 +143,7 @@ test('executeSessionQuery: 归档过滤与 running_only 过滤', () => {
 
   // 1. 默认查询：自动过滤归档会话
   const resAll = executeSessionQuery({ ctx, args: { cross_workspace: true } });
-  assert.equal(resAll.count, 2);
+  assert.equal(resAll.totalCount, 2);
   assert.deepEqual(resAll.sessions.map(s => s.sessionId), ['sess-1', 'sess-2']);
 
   // 2. running_only: true 过滤
@@ -151,7 +151,7 @@ test('executeSessionQuery: 归档过滤与 running_only 过滤', () => {
     ctx,
     args: { running_only: true, cross_workspace: true }
   });
-  assert.equal(resRunning.count, 1);
+  assert.equal(resRunning.totalCount, 1);
   assert.equal(resRunning.sessions[0].sessionId, 'sess-1');
 
   // 3. active_only 别名已被废除：传入 active_only 不生效，依然返回所有非归档会话 (ADR-0016)
@@ -159,7 +159,7 @@ test('executeSessionQuery: 归档过滤与 running_only 过滤', () => {
     ctx,
     args: { active_only: true, cross_workspace: true }
   });
-  assert.equal(resActiveIgnored.count, 2, '废弃的 active_only 别名不生效');
+  assert.equal(resActiveIgnored.totalCount, 2, '废弃的 active_only 别名不生效');
 });
 
 test('executeSessionQuery: top_level_only 过滤子代理与空白会话', () => {
@@ -173,7 +173,7 @@ test('executeSessionQuery: top_level_only 过滤子代理与空白会话', () =>
 
   // 1. top_level_only: true (默认)
   const resTop = executeSessionQuery({ ctx, args: { cross_workspace: true } });
-  assert.equal(resTop.count, 1);
+  assert.equal(resTop.totalCount, 1);
   assert.equal(resTop.sessions[0].sessionId, 'root-sess');
 
   // 2. top_level_only: false (包含子代理)
@@ -181,7 +181,7 @@ test('executeSessionQuery: top_level_only 过滤子代理与空白会话', () =>
     ctx,
     args: { top_level_only: false, cross_workspace: true }
   });
-  assert.equal(resAll.count, 3);
+  assert.equal(resAll.totalCount, 3);
 });
 
 test('executeSessionQuery: 工作区作用域隔离与跨工程查询', () => {
@@ -196,7 +196,7 @@ test('executeSessionQuery: 工作区作用域隔离与跨工程查询', () => {
 
   // 1. 默认隔离 (cross_workspace: false)：仅返回同一工程工作区中的会话
   const scopedRes = executeSessionQuery({ ctx, args: {}, exec });
-  assert.equal(scopedRes.count, 2);
+  assert.equal(scopedRes.totalCount, 2);
   assert.deepEqual(
     scopedRes.sessions.map(s => s.sessionId).sort(),
     ['caller-sess', 'peer-alpha']
@@ -209,7 +209,7 @@ test('executeSessionQuery: 工作区作用域隔离与跨工程查询', () => {
     args: { cross_workspace: true },
     exec
   });
-  assert.equal(crossRes.count, 3);
+  assert.equal(crossRes.totalCount, 3);
   assert.equal(crossRes.scope, 'global');
 });
 
@@ -227,14 +227,14 @@ test('executeSessionQuery: 关键词模糊匹配 (query) 与数量限制 (limit)
     ctx,
     args: { query: 'deploy-worker', cross_workspace: true }
   });
-  assert.equal(resQueryId.count, 2);
+  assert.equal(resQueryId.totalCount, 2);
 
   // 2. 匹配 Title 关键词
   const resQueryTitle = executeSessionQuery({
     ctx,
     args: { query: 'Security', cross_workspace: true }
   });
-  assert.equal(resQueryTitle.count, 1);
+  assert.equal(resQueryTitle.totalCount, 1);
   assert.equal(resQueryTitle.sessions[0].sessionId, 'audit-agent');
 
   // 3. limit 截断
@@ -242,7 +242,7 @@ test('executeSessionQuery: 关键词模糊匹配 (query) 与数量限制 (limit)
     ctx,
     args: { limit: 1, cross_workspace: true }
   });
-  assert.equal(resLimit.count, 1);
+  assert.equal(resLimit.totalCount, 1);
 });
 
 test('executeSessionQuery: 兼容位置参数签名 executeSessionQuery(ctx, args, exec)', () => {
@@ -251,7 +251,7 @@ test('executeSessionQuery: 兼容位置参数签名 executeSessionQuery(ctx, arg
 
   const res = executeSessionQuery(ctx, { cross_workspace: true }, {});
   assert.equal(res.success, true);
-  assert.equal(res.count, 1);
+  assert.equal(res.totalCount, 1);
   assert.equal(res.sessions[0].sessionId, 'pos-agent-1');
 });
 
@@ -327,7 +327,6 @@ test('session_query Dual-Layer Render: 符合 ADR-0005 标准 Markdown 结构化
   // 1. 测试存在会话时的表格排版
   const mockResult = {
     success: true,
-    count: 2,
     totalCount: 2,
     activeCount: 1,
     idleCount: 1,
@@ -365,7 +364,6 @@ test('session_query Dual-Layer Render: 符合 ADR-0005 标准 Markdown 结构化
   // 2. 测试空列表时的友好提示
   const emptyRendered = sessionQueryTool.output.render({}, {
     success: true,
-    count: 0,
     totalCount: 0,
     activeCount: 0,
     idleCount: 0,

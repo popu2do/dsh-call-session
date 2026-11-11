@@ -244,7 +244,7 @@ test('session_query 跨工作区隔离与查询限制', async () => {
   // 4.1 默认隔离：Alpha 会话探针只能看到 Alpha 自身与同工程会话
   const queryAlpha = await executeSessionQuery(ctx, {}, execAlpha);
   assert.equal(queryAlpha.success, true);
-  assert.equal(queryAlpha.count, 3, 'Alpha 工作区返回 3 个同工作区会话');
+  assert.equal(queryAlpha.totalCount, 3, 'Alpha 工作区返回 3 个同工作区会话');
 
   const alphaIds = queryAlpha.sessions.map(s => s.sessionId);
   assert.ok(alphaIds.includes('agent-caller-alpha'));
@@ -255,11 +255,11 @@ test('session_query 跨工作区隔离与查询限制', async () => {
 
   // 4.2 模糊关键词查询：试图搜索 "Beta"
   const leakAttempt = await executeSessionQuery(ctx, { query: 'Beta' }, execAlpha);
-  assert.equal(leakAttempt.count, 0, '关键词匹配外部工作区标题时不返回结果');
+  assert.equal(leakAttempt.totalCount, 0, '关键词匹配外部工作区标题时不返回结果');
 
   // 4.3 显式声明 cross_workspace: true 时的跨工作区查询
   const globalQuery = await executeSessionQuery(ctx, { cross_workspace: true }, execAlpha);
-  assert.equal(globalQuery.count, 6, '显式跨工作区查询返回 6 个会话');
+  assert.equal(globalQuery.totalCount, 6, '显式跨工作区查询返回 6 个会话');
 });
 
 test('超长 Payload 与异常输入边界容错', async () => {

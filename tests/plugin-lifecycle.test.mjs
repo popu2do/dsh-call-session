@@ -480,7 +480,7 @@ test('六大原生工具集成执行链路 (execute 端到端测试)', async (t)
     query: 'peer'
   }, exec);
   assert.equal(queryRes.success, true);
-  assert.equal(queryRes.count, 1);
+  assert.equal(queryRes.totalCount, 1);
   assert.equal(queryRes.sessions[0].sessionId, 'peer-session-9999');
   assert.equal(queryRes.sessions[0].status, 'running');
 

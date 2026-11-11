@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildToolDefinitions } from '../lib/tools-registry.mjs';
+import { NAMING_CONVENTION_TAG } from '../lib/locales/naming.mjs';
 import { BoardStore } from '../lib/board-store.mjs';
 import { createMockAgent } from './helpers/mock-agent.mjs';
 import { withToolDefinition, zeroArgToolDefinition } from './helpers/tool-fixtures.mjs';
@@ -231,8 +232,14 @@ test('undeclared arguments: the rejection names the offending keys and every dec
     message.startsWith('[InvalidParameter] session_call: undeclared parameter(s): targetSessionId, callType. Declared parameters: '),
     'rejection must name the offending keys first: ' + message
   );
-  const declaredPart = message.slice(message.indexOf('Declared parameters: ') + 'Declared parameters: '.length);
-  assert.deepEqual(declaredPart.slice(0, -1).split(', ').sort(), expected, 'rejection must list exactly the declared keys, got: ' + declaredPart);
+  // 声明键清单是到命名纠偏句为止的一段句子（ADR-0044）；清单自己的句号仍留在段内，这里统一去掉再比对
+  const declaredPart = message
+    .slice(
+      message.indexOf('Declared parameters: ') + 'Declared parameters: '.length,
+      message.indexOf(NAMING_CONVENTION_TAG) - 1
+    )
+    .replace(/\.$/, '');
+  assert.deepEqual(declaredPart.split(', ').sort(), expected, 'rejection must list exactly the declared keys, got: ' + declaredPart);
 
   // 其余五个工具走同一条拒绝路径（含没有声明 required 的工具），每个都被点名并报出自己的合法键
   const remaining = tools.filter(t => t.name !== 'session_call');
@@ -275,9 +282,9 @@ test('undeclared arguments: a tool that declares no properties closes its input 
   await assert.rejects(
     async () => zeroArgTool.execute({ anything: 1 }, {}),
     (err) => {
-      assert.equal(
-        err.message,
-        '[InvalidParameter] board_clear: undeclared parameter(s): anything. Declared parameters: none.'
+      assert.ok(
+        err.message.startsWith('[InvalidParameter] board_clear: undeclared parameter(s): anything. Declared parameters: none. '),
+        'an empty declared list reads none, then the naming correction follows: ' + err.message
       );
       return true;
     }

@@ -132,8 +132,7 @@ ADR Writing Guidelines (writing-for-agents):
 | **入参** | `top_level_only` | `boolean` | 否 | `true` | 是否仅列出顶层会话，排除非顶层会话 |
 | **入参** | `limit` | `integer` | 否 | `50` | 返回条数上限1 至 100 |
 | **出参** | `success` | `boolean` | 是 | - | 执行是否成功 |
-| **出参** | `count` | `integer` | 是 | - | 本次实际返回会话数量 |
-| **出参** | `totalCount` | `integer` | 是 | - | 匹配到的总会话数量，严禁 `total_count` |
+| **出参** | `totalCount` | `integer` | 是 | - | 匹配到的总会话数量，严禁 `total_count` 与并存的 `count`（ADR-0044） |
 | **出参** | `activeCount` | `integer` | 是 | - | 处于 running 状态的会话数，严禁 `active_count` |
 | **出参** | `idleCount` | `integer` | 是 | - | 处于 idle 状态的会话数，严禁 `idle_count` |
 | **出参** | `scope` | `string` | 是 | - | 生效作用域，规范化工作区路径或 global |
@@ -336,6 +335,8 @@ ADR Writing Guidelines (writing-for-agents):
 ## 历史
 
 - **2026-09-11**: Proposed and Accepted by Architecture Lead as part of `spec-unification-team` Task 1.
+- **2026-11-11**: `session_query` 出参移除与 `totalCount` 同值的 `count`；命名约定改由 [ADR-0044](./0044-naming-disclosure-and-single-count-authority.md) 在工具描述、系统提示词与拒绝报错三处披露。
+- **2026-11-11**: `session_query` 出参移除与 `totalCount` 同值的 `count`，命名约定改由 [ADR-0044](./0044-naming-disclosure-and-single-count-authority.md) 在工具描述、系统提示词与拒绝报错三处披露。
 - **Related ADRs**:
   - Amends & Unifies: [ADR-0001](./0001-separation-of-concerns-board-vs-call.md)
   - Amends & Complements: [ADR-0005](./0005-english-metadata-and-two-state-status.md)
@@ -343,6 +344,7 @@ ADR Writing Guidelines (writing-for-agents):
   - Amends: [ADR-0010](./0010-dynamic-state-mirror-and-peer-session-lifecycle.md)
   - Amends: [ADR-0011](./0011-board-list-token-governance-and-exact-retrieval.md)
   - Amends: [ADR-0015](./0015-peer-session-model-and-preset-inheritance.md)
+  - Discloses this specification to callers: [ADR-0044](./0044-naming-disclosure-and-single-count-authority.md)
 - **Primary Implementation Files**:
   - `index.mjs`
   - `lib/session-call.mjs`
