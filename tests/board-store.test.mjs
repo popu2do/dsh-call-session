@@ -295,7 +295,17 @@ test('BoardStore: clear 清理与归档操作', async (t) => {
   store.post({ id: 'p3', topic: 'task:two', content: 'c3', status: 'active' });
 
   // 1. 无条件调用拒绝
-  assert.throws(() => store.clear({}), /\[InvalidParameter\]/);
+  assert.throws(() => store.clear({}), /\[InvalidParameter\] board_clear: requires either id or topic filter\./);
+
+  // 1b. 未知动作拒绝，且不改动任何条目：早先这里会把未知值兜底成归档
+  for (const action of ['bogus', 'Delete', '', null, 0]) {
+    assert.throws(
+      () => store.clear({ id: 'p1', action }),
+      /\[InvalidParameter\] board_clear: action must be one of: archive, delete\./,
+      `action ${JSON.stringify(action)} must be rejected`
+    );
+  }
+  assert.equal(store.get('p1').status, 'active');
 
   // 2. 按 id 归档 (dismiss)
   const clearIdRes = store.clear({ id: 'p1', action: 'archive' });

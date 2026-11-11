@@ -174,6 +174,7 @@ test('session_create/wait_ms: out-of-range and non-finite budgets clamp instead 
 const RESTATED_BOUNDS = {
   board_post: { topic: ['128'], content: ['64KB'], tags: ['10', '32'], ttl: ['86400', '3600'] },
   board_list: { limit: ['100', '20'] },
+  board_clear: { mode: ['dismiss', 'purge'] },
   session_call: { target_session_id: ['8-128'], message: ['4000'], wait_ms: ['5000'] },
   session_create: { title: ['60'], initial_message: ['4000'], wait_ms: ['5000'], context_post_ids: ['5'] },
   session_query: { limit: ['100', '50'] }

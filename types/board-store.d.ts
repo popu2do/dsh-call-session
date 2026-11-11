@@ -139,9 +139,13 @@ export interface BoardClearOptions {
   id?: string;
   /** 按主题批量清理，例如 task:audit，未指定 id 时生效 */
   topic?: string;
-  /** 清理动作：'archive' 归档；'delete' 删除，默认 'archive' */
+  /** 清理动作：'archive' 归档；'delete' 删除，默认 'archive'。其他取值抛 [InvalidParameter]，不再兜底成归档 */
   action?: BoardClearAction;
-  /** 清理模式参数映射：'dismiss' 映射为 archive，'purge' 映射为 delete */
+  /**
+   * 清理模式参数映射：'dismiss' 映射为 archive，'purge' 映射为 delete。
+   * 工具入口只接受这两个取值，其他取值报 [InvalidParameter] 而不是按 dismiss 兜底；
+   * 未传时按 dismiss 归档。
+   */
   mode?: 'dismiss' | 'purge';
   /** 调用方工作区路径 */
   callerWorkspace?: string;

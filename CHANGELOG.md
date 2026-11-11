@@ -19,6 +19,8 @@ Host compatibility release restoring activation on Cordis 4.2 compositions (Deep
 - **BREAKING**: `lib/session-safeguard.mjs` keeps a single message cap, `MAX_MESSAGE_LENGTH` (4000). The duplicate `MAX_INITIAL_MESSAGE_LENGTH` is gone.
 - Tool argument rejections name every declared key, and read `none` for a tool that declares no keys (ADR-0039 4.3).
 - The strict argument guard is the last assembly step (`applyStrictArgumentGuard`) and returns new definitions, so anything derived after assembly is still guarded.
+- **BREAKING**: `board_clear` rejects a `mode` outside `dismiss`/`purge` with `[InvalidParameter] board_clear: mode must be one of: dismiss, purge.` Previously such a call returned `success: true` with `action: 'archive'`, so a caller that relied on the silent fallback now gets an error instead. Omitting `mode` still archives.
+- `BoardStore.clear` rejects an `action` outside `archive`/`delete` instead of coercing it to `archive`, and both its messages adopt the `[InvalidParameter] board_clear: ...` form used across the board tools.
 
 ### Fixed
 - **Archived Targets Are Not Resumed**: cold-resume resolution now skips archived session IDs before calling the host `sessionController.resolveAgent` path or the legacy bare resume, so calling an archived session returns `TargetNotFound` without waking it as a side effect.
@@ -31,7 +33,7 @@ Host compatibility release restoring activation on Cordis 4.2 compositions (Deep
 ### Still declared in the schema
 These keywords stay in the input schemas because the host subset renders them; none of them repeats a runtime check.
 
-- **`enum`** — `board_clear.mode`, `session_call.call_type`, `session_create.call_type`. Two different arrangements sit behind these, and neither is changed by this release. `call_type` is re-checked against `CALL_TYPES` by the runtime validators in `lib/session-call.mjs`, `lib/session-create.mjs`, and `lib/native-message-transport.mjs`, so the enum and the validators agree by construction. `board_clear.mode` has no runtime check: the adapter reads it as `args.mode === 'purge' ? 'delete' : 'archive'`, so any value other than `purge` clears in `dismiss` mode instead of being rejected.
+- **`enum`** — `board_clear.mode`, `session_call.call_type`, `session_create.call_type`. All three now have a runtime counterpart. `call_type` is re-checked against `CALL_TYPES` by the validators in `lib/session-call.mjs`, `lib/session-create.mjs`, and `lib/native-message-transport.mjs`, so the enum and the validators agree by construction. `board_clear.mode` gained its check in this release: `lib/board-tools-adapter.mjs` rejects a value outside the enumeration before any entry is touched.
 - **`default`** — `board_post.ttl` (3600), `board_list.limit` (20), `session_query.limit` (50), and the boolean flags. Defaults are hints for the caller; the documented ceilings (86400 seconds, 100 rows) are clamped at the call site, not declared.
 - **`items: { type: 'string' }`** — `board_post.tags` (rejected beyond 10 items), `session_create.context_post_ids` (silently truncated to 5), and `session_call.context_post_ids` (no cardinality bound; duplicates and blanks are dropped, every remaining ID is delivered). Container shape stays declared; cardinality does not.
 - **`required`** and **`description`** — the description string is the only channel through which a caller learns a bound the schema gave up (ADR-0043 5.2), which is why every moved bound is restated there and asserted for both locales.

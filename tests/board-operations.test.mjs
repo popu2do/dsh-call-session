@@ -418,3 +418,43 @@ test('buildToolDefinitions: 支持显式注入 boardToolsAdapter 且直接执行
   await store.close();
   await fs.rm(tmpDir, { recursive: true, force: true });
 });
+
+test('board_clear mode: 非法值被拒绝而不是静默按归档处理', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-board-clear-mode-'));
+  const store = new BoardStore({ storagePath: path.join(tmpDir, 'board.json'), debounceMs: 0 });
+  const adapter = new BoardToolsAdapter(store);
+  const agent = createMockAgent('agent-mode', { cwd: '/workspaces/mode' });
+  const exec = { agent };
+
+  const posted = await adapter.executePost({ args: { topic: 'task:mode', content: 'keep me' }, exec });
+  assert.equal(posted.success, true);
+
+  for (const mode of ['destroy', 'Delete', ' purge', '', 0, null]) {
+    const res = await adapter.executeClear({ args: { id: posted.postId, mode }, exec });
+    assert.equal(res.success, false, `mode ${JSON.stringify(mode)} must be rejected`);
+    assert.match(res.error, /\[InvalidParameter\] board_clear: mode must be one of: dismiss, purge\./);
+  }
+
+  assert.equal(store.get(posted.postId)?.status, 'active', '被拒绝的调用不得改动任何条目');
+
+  // 两个入口同时出错时报取值范围，而不是缺参，顺序与 board_post 先判字段再判内容一致
+  const bothWrong = await adapter.executeClear({ args: { mode: 'destroy' }, exec });
+  assert.match(bothWrong.error, /mode must be one of: dismiss, purge/);
+
+  // 未传 mode 等于采用 schema 的默认值 dismiss：归档而非删除
+  const defaulted = await adapter.executeClear({ args: { topic: 'task:mode' }, exec });
+  assert.equal(defaulted.success, true);
+  assert.equal(defaulted.action, 'archive');
+  assert.equal(store.get(posted.postId)?.status, 'archived');
+
+  const archived = await adapter.executeClear({ args: { id: posted.postId, mode: 'dismiss' }, exec });
+  assert.equal(archived.success, true);
+  assert.equal(archived.action, 'archive');
+
+  // 存储层收到的是已校验过的 action，不解析原始 mode，直调路径行为不变
+  const direct = store.clear({ id: posted.postId, action: 'delete' });
+  assert.equal(direct.action, 'delete');
+
+  await store.close();
+  await fs.rm(tmpDir, { recursive: true, force: true });
+});
