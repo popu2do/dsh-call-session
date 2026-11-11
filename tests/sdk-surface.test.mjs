@@ -171,17 +171,35 @@ test('session_create/wait_ms: out-of-range and non-finite budgets clamp instead 
     );
   }
 });
-test('parameter descriptions: every bound moved out of the schema is restated for the caller (ADR-0043 5.2)', async (t) => {
-  const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
-  const descriptionOf = (tool, key) => tools.find(x => x.name === tool).parameters.properties[key].description;
+test('parameter descriptions: every bound moved out of the schema is restated for the caller (ADR-0043 5.2)', () => {
+  // 两个语种都要查：描述是模型读到的唯一约束来源，只保证一种语言的文案等于只保证一条路。
+  for (const lang of ['zh', 'en']) {
+    const tools = buildToolDefinitions({}, { config: { locale: lang } });
+    const descriptionOf = (tool, key) => tools.find(x => x.name === tool).parameters.properties[key].description;
 
+  // 左值是入参 schema 已经不再声明的边界；右值是描述里必须出现的那个数字，
+  // 直接取自常量与本轮实测，改动常量而忘记改文案时这里会先红。
   const bounds = {
-    board_post: { topic: [/128/], content: [/64KB|65536/], tags: [/10/, /32/] },
-    session_call: { target_session_id: [/8-128/], message: [/4000/], wait_ms: [/5000/] },
-    session_create: { title: [/60/], initial_message: [/4000/], wait_ms: [/5000/], context_post_ids: [/5/] }
+    board_post: { topic: ['128'], content: ['64KB'], tags: ['10', '32'], ttl: ['86400'] },
+    board_list: { limit: ['100'] },
+    session_call: { target_session_id: ['8-128'], message: ['4000'], wait_ms: ['5000'] },
+    session_create: { title: ['60'], initial_message: ['4000'], wait_ms: ['5000'], context_post_ids: ['5'] },
+    session_query: { limit: ['100'] }
   };
 
-  void t;
+  for (const [tool, fields] of Object.entries(bounds)) {
+      for (const [key, needles] of Object.entries(fields)) {
+        const text = descriptionOf(tool, key);
+        assert.equal(typeof text, 'string', `${lang} ${tool}.${key} must carry a description`);
+        for (const needle of needles) {
+          assert.ok(
+            text.includes(needle),
+            `${lang} ${tool}.${key} description must restate "${needle}", got: ${text}`
+          );
+        }
+      }
+    }
+  }
 });
 test('undeclared arguments: the rejection names the offending keys and every declared key (ADR-0039 4.3, #52)', async () => {
   const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());

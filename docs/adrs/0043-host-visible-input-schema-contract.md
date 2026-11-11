@@ -113,7 +113,7 @@ A tool whose input schema declares a keyword outside the host subset renders as 
 - **Runtime validation grows**: validators must cover what the schema used to express.
   - *Mitigation*: one test per bound, colocated with the existing `session_call` message-length and `ttl` checks.
 - **Clamped bounds read as no bound**: `wait_ms`, `board_post.ttl`, and `board_list.limit` are clamped rather than rejected, so the schema and the description cannot promise a range the caller would see enforced.
-  - *Mitigation*: clamp ceilings live in one frozen constant each (`PEER_SESSION_CONSTANTS.MAX_MESSAGE_LENGTH` style single site) and a test pins the value and the clamping behaviour, not the rejection.
+  - *Mitigation*: clamp ceilings live in one frozen constant each — `CLAMP_BOUNDS` in `lib/board-bounds.mjs` for list capacity and TTL, `PEER_SESSION_CONSTANTS.MAX_MESSAGE_LENGTH` for the message cap — and a test pins the value and the clamping behaviour, not the rejection.
 - **Host coupling**: the accepted keyword subset is an external fact that may move.
   - *Mitigation*: the rendering test calls the host generator directly, so a host update that breaks rendering fails the suite rather than production.
 
