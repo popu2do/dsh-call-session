@@ -377,6 +377,38 @@ test('board_post/ttl and board_list/limit: clamp bounds stay single-sourced and 
   assert.ok(Array.isArray(limited.posts ?? limited.items ?? limited), 'list must still return a result for an out-of-range limit');
 });
 
+test('board_post/ttl: out-of-range values clamp into the valid window instead of rejecting (ADR-0043 4.1)', async () => {
+  // 钳位值只能从返回值读出来：到期时间减去创建时间即生效的 TTL。
+  // 0 与负数落到默认值，超上限落到上限——三条都是「不报错但也不照收」的语义。
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-board-ttl-'));
+  const store = new BoardStore({ storagePath: path.join(tmpDir, 'board.json'), debounceMs: 0 });
+  const tools = buildToolDefinitions({}, { boardStore: store }, createMockWorkspaceContext());
+  const postTool = tools.find(t => t.name === 'board_post');
+  const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
+
+  const cases = [
+    { ttl: 0, clamped: CLAMP_BOUNDS.DEFAULT_TTL_SECONDS },
+    { ttl: -5, clamped: CLAMP_BOUNDS.DEFAULT_TTL_SECONDS },
+    { ttl: CLAMP_BOUNDS.MAX_TTL_SECONDS * 10, clamped: CLAMP_BOUNDS.MAX_TTL_SECONDS }
+  ];
+
+  try {
+    for (const { ttl, clamped } of cases) {
+      const res = await postTool.execute({ topic: 'task:ttl', content: 'body', ttl }, exec);
+      assert.equal(res.success, true, `ttl=${ttl} must clamp instead of reject, got: ${res.error}`);
+      const lifetimeSeconds = (Date.parse(res.expiresAt) - Date.parse(res.createdAt)) / 1000;
+      // 留 5 秒执行余量：钳位判定的是写入时的 TTL，不是这里的读回耗时
+      assert.ok(
+        Math.abs(lifetimeSeconds - clamped) < 5,
+        `ttl=${ttl} must clamp to ${clamped}s, got ${lifetimeSeconds}s`
+      );
+    }
+  } finally {
+    await store.close();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('session_create/title and initial_message: text caps are rejected at runtime, matching the declared caps (ADR-0043, #50)', async () => {
   const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
   const createTool = tools.find(t => t.name === 'session_create');
@@ -418,13 +450,6 @@ test('board_post: topic, content, and tag bounds are enforced at runtime, matchi
   const postTool = tools.find(t => t.name === 'board_post');
   const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
 
-  // ttl 属钳位而非拒绝：0、负数、超上限都不报错，分别落到默认值与上限
-  const ttlCases = [
-    { ttl: 0, horizon: CLAMP_BOUNDS.DEFAULT_TTL_SECONDS * 1000 },
-    { ttl: -5, horizon: CLAMP_BOUNDS.DEFAULT_TTL_SECONDS * 1000 },
-    { ttl: CLAMP_BOUNDS.MAX_TTL_SECONDS * 10, horizon: CLAMP_BOUNDS.MAX_TTL_SECONDS * 1000 }
-  ];
-
   const cases = [
     { label: 'topic over 128 characters', args: { topic: 's'.repeat(129), content: 'body' }, pattern: /topic exceeds maximum length of 128 characters/ },
     { label: 'empty topic', args: { topic: '', content: 'body' }, pattern: /topic must be a non-empty string/ },
@@ -449,18 +474,6 @@ test('board_post: topic, content, and tag bounds are enforced at runtime, matchi
       tags: [...Array.from({ length: 9 }, (_, i) => 'tag' + i), 't'.repeat(32)]
     }, exec);
     assert.equal(atLimit.success, true, 'a post exactly at every cap must be accepted, got: ' + atLimit.error);
-
-    // clamp 语义：越界的 ttl 不改报错，而是被夹进有效区间，到期时间落在默认值或上限上
-    for (const { ttl, horizon } of ttlCases) {
-      const res = await postTool.execute({ topic: 'task:ttl', content: 'body', ttl }, exec);
-      assert.equal(res.success, true, `ttl=${ttl} must clamp instead of reject, got: ${res.error}`);
-      // 断言真正的钳位值：返回值里的到期时间与创建时间之差即生效的 TTL（留 5 秒执行余量）
-      const lifetimeMs = Date.parse(res.expiresAt) - Date.parse(res.createdAt);
-      assert.ok(
-        Math.abs(lifetimeMs - horizon) < 5000,
-        `ttl=${ttl} must clamp to ${horizon / 1000}s, got ${lifetimeMs / 1000}s`
-      );
-    }
   } finally {
     await store.close();
     await fs.rm(tmpDir, { recursive: true, force: true });
