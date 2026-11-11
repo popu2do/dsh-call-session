@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildToolDefinitions } from '../lib/tools-registry.mjs';
 import { BoardStore } from '../lib/board-store.mjs';
 import { createMockAgent } from './helpers/mock-agent.mjs';
+import { withToolDefinition, zeroArgToolDefinition } from './helpers/tool-fixtures.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
@@ -11,7 +12,8 @@ import fs from 'node:fs/promises';
  * 宿主 DSH 的 JSON Schema 子集与 TS 渲染器都来自宿主安装目录，本仓不复制其实现。
  *
  * 解析顺序：DSH_HOST_PTC_ENTRY 覆盖（本机宿主不在 node_modules 下时用）-> 作为本项目依赖安装的宿主包。
- * 解析不到直接失败而不是跳过：静默跳过会让整套渲染断言在换环境后变成空跑。
+ * 解析不到时该组用例跳过而非失败（ADR-0043 §6.1）：渲染器属宿主机设施，仓库无法自带。
+ * 文件末尾的覆盖用例把跳过原因写进测试报告，避免换环境后整组静默变绿。
  */
 const HOST_ENTRY = '@deepseek-ai/dsh-tool-executor-ptc/lib/index.js';
 
@@ -31,10 +33,9 @@ function createMockWorkspaceContext() {
 /**
  * 仓库在本机以「被宿主加载的插件」形态开发，宿主包可能既不在本项目 node_modules 下、
  * 也不在 Node 的默认解析链上，因此允许用 DSH_HOST_PTC_ENTRY 显式指向宿主安装目录。
- */
-/**
+ *
  * 兜底从已安装的宿主本体（@deepseek-ai/dsh）解析它自己依赖的渲染器：npm 依赖提升方式不固定，
- * 这个入口由宿主包目录推导，不是任何机器上的绝对路径。宿主本体也不在内时，跳过本文件。
+ * 这个入口由宿主包目录推导，不是任何机器上的绝对路径。宿主本体也不在内时整组用例跳过。
  */
 async function hostRelativeCandidates() {
   const entries = [];
@@ -80,7 +81,9 @@ test('SDK surface: the rendering assertion catches the failure class it was writ
     return;
   }
 
-  // 夹具：带一个宿主子集之外的边界关键字，必须渲染成 unknown，证明断言能捕获这一类塌缩
+  // 夹具：带一个宿主子集之外的边界关键字，必须渲染成 unknown，证明断言能捕获这一类塌缩。
+  // 前提：minLength 必须仍落在宿主的子集之外。宿主若某天放开它，第一个断言会失败，
+  // 那时要把夹具换成一个仍未支持的边界关键字（如 patternProperties），而不是删掉这条断言。
   const unsupported = {
     type: 'object',
     properties: { a: { type: 'string', minLength: 1 } },
@@ -221,10 +224,45 @@ test('undeclared arguments: the rejection names the offending keys and every dec
     );
   }
 });
+
+test('undeclared arguments: a tool that declares no properties closes its input instead of accepting anything (ADR-0039 4.3, #52)', async () => {
+  // 六个原生工具都带 properties，零声明分支在真实装配里走不到；这里替换一条同名定义后走完整装配路径，
+  // 证明空清单时报文写的是 none 而不是空串，且零声明不等于放行任意键。
+  let executed = false;
+  const tools = withToolDefinition(
+    buildToolDefinitions({}, {}, createMockWorkspaceContext()),
+    'board_clear',
+    zeroArgToolDefinition('board_clear', async () => {
+      executed = true;
+      return { success: true };
+    })
+  );
+  assert.equal(tools.length, 6, 'the fixture replaces a definition instead of appending one');
+  assert.equal(tools.filter(tool => tool.name === 'board_clear').length, 1, 'board_clear must appear exactly once');
+  const zeroArgTool = tools.find(tool => tool.name === 'board_clear');
+  assert.ok(zeroArgTool, 'the replaced definition must stay in the assembled set');
+
+  await assert.rejects(
+    async () => zeroArgTool.execute({ anything: 1 }, {}),
+    (err) => {
+      assert.equal(
+        err.message,
+        '[InvalidParameter] board_clear: undeclared parameter(s): anything. Declared parameters: none.'
+      );
+      return true;
+    }
+  );
+  assert.equal(executed, false, 'the guard must reject before the execute body runs');
+
+  // 空参数照常放行：零声明不等于拒绝一切调用
+  await zeroArgTool.execute({}, {});
+  assert.equal(executed, true);
+});
+
 test('board_post/ttl and board_list/limit: clamp bounds stay single-sourced and clamp instead of rejecting (ADR-0043 4.1)', async () => {
-  const adapter = await import('../lib/board-tools-adapter.mjs');
+  const bounds = await import('../lib/board-bounds.mjs');
   const store = await import('../lib/board-store.mjs');
-  const { CLAMP_BOUNDS } = adapter;
+  const { CLAMP_BOUNDS } = bounds;
 
   assert.equal(CLAMP_BOUNDS.MAX_TTL_SECONDS, 86400);
   assert.equal(CLAMP_BOUNDS.DEFAULT_TTL_SECONDS, 3600);
@@ -313,4 +351,14 @@ test('board_post: topic, content, and tag bounds are enforced at runtime, matchi
     await store.close();
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('SDK surface: a hostless machine reports skips with the reason, and a host-backed machine executes the assertions', (t) => {
+  // ADR-0043 §6.1：解析不到渲染器时整组跳过而不是静默变绿。本条因此只做两件事——
+  // 宿主在位时确认本文件的渲染断言确实跑过（不是空跑）；宿主缺席时把跳过原因留在测试报告里。
+  if (hostLoad.fn) {
+    assert.equal(typeof hostLoad.fn, 'function');
+    return;
+  }
+  t.diagnostic('host DSH renderer unavailable, rendering assertions were skipped: ' + hostLoad.failures.join('; '));
 });

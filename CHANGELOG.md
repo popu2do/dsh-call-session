@@ -8,7 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Summary
-Host compatibility release restoring activation on Cordis 4.2 compositions (DeepSeek Harness 0.2.3-alpha.4) while keeping Cordis 4.0 hosts working: the root context resolves through a version-tolerant seam, prompt sections register through the current `section` API with an `add` fallback, and session lifecycle subscriptions tolerate the renamed event set (ADR-0043).
+Host compatibility release restoring activation on Cordis 4.2 compositions (DeepSeek Harness 0.2.3-alpha.4) while keeping Cordis 4.0 hosts working: the root context resolves through a version-tolerant seam, prompt sections register through the current `section` API with an `add` fallback, and session lifecycle subscriptions tolerate the renamed event set (ADR-0043). Native tool input schemas move into the host-renderable JSON Schema subset (ADR-0043, Issue #49–#54); the host SDK no longer collapses any of the six tool arguments to `unknown`, and every bound the schema gave up is enforced — or clamped — where it now lives.
+
+### Added
+- **Host-visible input schema contract (ADR-0043)**: every native tool input renders as a structured type in the host SDK, proven by a rendering assertion pinned against the installed host generator.
+- **`lib/board-bounds.mjs`**: single source for the board and session bounds — `POST_BOUNDS`, `CLAMP_BOUNDS`, `TARGET_SESSION_ID_BOUNDS`, plus `describeTargetLengthViolation`. It has no business dependencies, so the board store no longer imports the tool adapter (ADR-0024).
+
+### Changed
+- **BREAKING**: `POST_BOUNDS` fields are renamed from `*_MAX_LENGTH` to `*_MAX_CHARS` (topic versus tag text) and are no longer re-exported from `lib/board-tools-adapter.mjs`; import them from `lib/board-bounds.mjs`.
+- **BREAKING**: `lib/session-safeguard.mjs` keeps a single message cap, `MAX_MESSAGE_LENGTH` (4000). The duplicate `MAX_INITIAL_MESSAGE_LENGTH` is gone.
+- Tool argument rejections name every declared key, and read `none` for a tool that declares no keys (ADR-0039 4.3).
+- The strict argument guard is the last assembly step (`applyStrictArgumentGuard`) and returns new definitions, so anything derived after assembly is still guarded.
 
 ### Fixed
 - **Archived Targets Are Not Resumed**: cold-resume resolution now skips archived session IDs before calling the host `sessionController.resolveAgent` path or the legacy bare resume, so calling an archived session returns `TargetNotFound` without waking it as a side effect.
@@ -17,6 +27,14 @@ Host compatibility release restoring activation on Cordis 4.2 compositions (Deep
 - **Root Context Resolution**: `ctx.root` was removed in Cordis 4.2 in favor of `ctx[Symbol.for('cordis.root')]`; the removed read aborted activation with `cannot get property "root" without inject`, leaving zero tools registered. Root reads now go through `resolveRootContext` in `lib/workspace.mjs`.
 - **Prompt Section Registration**: `systemPrompt.add` was replaced by `systemPrompt.section`; the usage section that documents the cross-session tool contract is injected again on the current host.
 - **Session Lifecycle Events**: the renamed host events `session/disposed`, `workspace/session-archived`, and `api-session/removed` are subscribed alongside the legacy names, and plugin teardown moved from the removed `dispose` event to a Cordis effect cleanup.
+
+### Still declared in the schema
+These keywords stay in the input schemas because the host subset renders them; none of them repeats a runtime check.
+
+- **`enum`** — `board_clear.mode`, `session_call.call_type`, `session_create.call_type`, all rendered from `CALL_TYPES`. The enumeration is the only gate; there is no second validator behind it.
+- **`default`** — `board_post.ttl` (3600), `board_list.limit` (20), `session_query.limit` (50), and the boolean flags. Defaults are hints for the caller; the documented ceilings (86400 seconds, 100 rows) are clamped at the call site, not declared.
+- **`items: { type: 'string' }`** — `board_post.tags`, `session_call.context_post_ids`, `session_create.context_post_ids`. Container shape stays declared; cardinality does not (`tags` capped at 10 items, `context_post_ids` truncated at 5).
+- **`required`** and **`description`** — the description string is the only channel through which a caller learns a bound the schema gave up (ADR-0043 5.2), which is why every moved bound is restated there.
 
 ## [0.1.12] - 2026-11-06
 

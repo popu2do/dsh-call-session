@@ -15,7 +15,7 @@ export interface SafeguardConstants {
 
 export interface PeerSessionConstants extends SafeguardConstants {
   readonly MAX_TITLE_LENGTH: number;
-  readonly MAX_INITIAL_MESSAGE_LENGTH: number;
+  readonly MAX_MESSAGE_LENGTH: number;
   readonly MAX_CONTEXT_POST_IDS: number;
   readonly PRIVILEGED_PREFIX_REGEX: RegExp;
 }

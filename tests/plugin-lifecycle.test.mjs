@@ -205,6 +205,35 @@ test('usageSectionText: 规范 System Prompt 段落结构与说明', () => {
   assert.ok(text.includes('subagent'));
 });
 
+const CALL_TYPE_NAMES = ['task_report', 'task_soft', 'task_hard', 'notice'];
+
+/**
+ * 取出一行路由规则里，从某个意图短语起、到下一个意图短语止的片段所指向的 call_type。
+ *
+ * 规则行会把两种意图写在同一行：「请对方做事是派发，需要回执用 task_hard，不需要回执用 task_soft；
+ * 交付自己做完的活是汇报，用 task_report」。只按标点切子句不够——分号在两种写法间摇摆，
+ * 因此以 intentStops 里的下一处意图短语作为硬边界，命中的片段才算是这个意图的答案。
+ *
+ * @param {string} text 完整 prompt
+ * @param {RegExp} intentPattern 目标意图短语
+ * @param {RegExp[]} intentStops 与目标同行、属于其他意图的短语，用来截断
+ * @returns {string[]} 该意图片段里出现的 call_type
+ */
+function routeFor(text, intentPattern, intentStops) {
+  const line = text.split('\n').find(candidate => intentPattern.test(candidate));
+  assert.ok(line, 'no routing rule line mentions ' + intentPattern);
+  const from = line.search(intentPattern);
+  let end = line.length;
+  for (const stop of intentStops) {
+    const scanner = new RegExp(stop.source, stop.flags.includes('g') ? stop.flags : stop.flags + 'g');
+    scanner.lastIndex = from;
+    const match = scanner.exec(line);
+    if (match && match.index > from) end = Math.min(end, match.index);
+  }
+  const sliceText = line.slice(from, end);
+  return CALL_TYPE_NAMES.filter(name => sliceText.includes(name));
+}
+
 test('usageSectionText: 说明派发与回执的选型依据 (Spec 054)', () => {
   const zh = usageSectionText(null, { locale: 'zh' });
   assert.ok(zh.includes('选型要点'));
@@ -215,6 +244,32 @@ test('usageSectionText: 说明派发与回执的选型依据 (Spec 054)', () => 
   assert.ok(en.includes('Choosing a route'));
   assert.ok(en.includes('never to dispatch new work'));
   assert.ok(en.includes('cannot call itself'));
+});
+
+test('usageSectionText: 路由规则把派发意图钉到 task_hard 或 task_soft、汇报意图钉到 task_report (Spec 054)', () => {
+  // 派发：请对方做事。规则必须给出回执/不回执两种映射，且不得把 task_report 算作派发
+  // 同行里必须能划出「派发」自己的片段：遇到「交付/评审」这类别的意图短语即截断
+  const NEXT_INTENT = { zh: /交付自己做完的活/, en: /delivering work you finished yourself/i };
+  const REVIEW_INTENT = { zh: /请求他人评审/, en: /asking someone to review/i };
+
+  for (const [locale, intent] of [['zh', /请对方做事/], ['en', /asking someone else to do the work/i]]) {
+    const dispatch = routeFor(usageSectionText(null, { locale }), intent, [NEXT_INTENT[locale], REVIEW_INTENT[locale]]);
+    assert.deepEqual(dispatch.sort(), ['task_hard', 'task_soft'], locale + ': dispatch must route to task_hard and task_soft only');
+    assert.ok(!dispatch.includes('task_report'), locale + ': a dispatch intent must never route to task_report');
+  }
+
+  // 汇报：交付自己做完的活。规则只能指向 task_report
+  for (const [locale, intent] of [['zh', /交付自己做完的活/], ['en', /delivering work you finished yourself/i]]) {
+    const report = routeFor(usageSectionText(null, { locale }), intent, [REVIEW_INTENT[locale]]);
+    assert.deepEqual(report, ['task_report'], locale + ': a report intent must route to task_report');
+  }
+
+  // 请求他人评审属于派发，回归 #54 记录的事故形态：单独成句时判据是句子本身，写成「X 属于派发，不是 Y」时
+  // 两个 call_type 名字同框出现，任何摘取式断言都会把它读成「评审走 task_report」，因此只校验措辞不校验摘取结果。
+  const REVIEW_RULE = { zh: /请求他人评审属于派发，不是汇报/, en: /asking someone to review your work is a dispatch, not a report/i };
+  for (const locale of ['zh', 'en']) {
+    assert.match(usageSectionText(null, { locale }), REVIEW_RULE[locale], locale + ': a review request must be stated as a dispatch');
+  }
 });
 
 test('apply: 插件初始化、工具注册与 System Prompt 挂载', async (t) => {

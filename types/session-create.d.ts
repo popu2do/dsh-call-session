@@ -155,7 +155,7 @@ export declare const PEER_SESSION_CONSTANTS: Readonly<{
   readonly MAX_CREATIONS_PER_MINUTE: 5;
   readonly MAX_GENERATION: 2;
   readonly MAX_TITLE_LENGTH: 60;
-  readonly MAX_INITIAL_MESSAGE_LENGTH: 4000;
+  readonly MAX_MESSAGE_LENGTH: 4000;
   readonly MAX_CONTEXT_POST_IDS: 5;
   readonly PRIVILEGED_PREFIX_REGEX: RegExp;
 }>;

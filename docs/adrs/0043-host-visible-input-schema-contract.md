@@ -92,6 +92,9 @@ runtime validators (lib/session-call.mjs, lib/session-create.mjs,
 ```
 [InvalidParameter] <tool>: undeclared parameter(s): <keys>. Declared parameters: <declared, ...>.
 ```
+The declared list reads `none` when the tool declares no keys (ADR-0039 4.3). The guard is the last
+assembly step, `applyStrictArgumentGuard`; it returns new definitions rather than rewriting the
+ones it was given, so a sender that derives a definition after assembly still passes the guard.
 A tool whose input schema declares a keyword outside the host subset renders as `unknown` and is a contract violation, not a degraded state.
 
 ---

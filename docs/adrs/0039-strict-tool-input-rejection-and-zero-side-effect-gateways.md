@@ -93,6 +93,8 @@ Caller Invocation (args)
 Upon detecting any undeclared key, the tool throws an `Error` formatted as:
 `[InvalidParameter] <tool_name>: undeclared parameter(s): <keys>. Declared parameters: <declared, ...>.`
 
+A tool that declares no keys renders the declared list as the literal `none`, so the sentence never ends in an empty slot the caller has to interpret.
+
 The rejection also names the tool's declared keys, so the caller corrects its invocation in one attempt: the allowed set is compiled into a `Set` at assembly, and a rejection that names only the offending keys forces another guess. ADR-0043 owns that clause.
 
 ---

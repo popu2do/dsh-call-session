@@ -130,7 +130,7 @@ test('同级会话治理配额与特权过滤规则契约 (ADR-0008 & ADR-0017)'
   assert.equal(PEER_SESSION_CONSTANTS.MAX_CREATIONS_PER_MINUTE, 5);
   assert.equal(PEER_SESSION_CONSTANTS.MAX_GENERATION, 2);
   assert.equal(PEER_SESSION_CONSTANTS.MAX_TITLE_LENGTH, 60);
-  assert.equal(PEER_SESSION_CONSTANTS.MAX_INITIAL_MESSAGE_LENGTH, 4000);
+  assert.equal(PEER_SESSION_CONSTANTS.MAX_MESSAGE_LENGTH, 4000);
   assert.equal(PEER_SESSION_CONSTANTS.MAX_CONTEXT_POST_IDS, 5);
   // 特权标识判定：特权前缀必须被正则捕获，普通前缀安全放行
   const privilegedSamples = ['[SYSTEM] Core', '[CAPTAIN] Lead', '[ROOT] Daemon', 'system: Ingest', 'captain: Exec'];
