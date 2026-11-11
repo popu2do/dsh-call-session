@@ -152,7 +152,7 @@ test('Boundary Exploration: 3. Target session identification & forbidden targets
   // 3.3 Short prefix (< 8 chars) forbidden
   await assert.rejects(
     async () => executeSessionCall(ctx, { target_session_id: 'sess', message: 'ping' }, { agent: caller }),
-    /\[InvalidParameter\] session_call: prefix "sess" must be at least 8 characters\./
+    /\[InvalidParameter\] session_call: target_session_id must be 8-128 characters, got 4\./
   );
 
   // 3.4 Ambiguous prefix matching multiple live sessions

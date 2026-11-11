@@ -117,7 +117,7 @@ ADR Writing Guidelines (writing-for-agents):
    - 独立/本体会话：出参统一为 `sessionId`。
 
 5. **模式兼容约束**：
-   所有工具声明的 `output.schema` 必须严格符合 DSH 宿主 `assertSupportedJsonSchema` 规范。`type` 属性必须为单类型标量字符串，如 string、number、boolean、object、array、null，严禁声明为类型数组，如 `type: ['string', 'null']`；可空或多类型联合必须统一采用标准 `oneOf` 结构，如 `oneOf: [{ type: 'string' }, { type: 'null' }]`，确保工具定义顺利通过宿主编译与模型 SDK 代码生成。
+   所有工具声明的 `parameters` 与 `output.schema` 必须严格符合 DSH 宿主 `assertSupportedJsonSchema` 规范。`type` 属性必须为单类型标量字符串，如 string、number、boolean、object、array、null，严禁声明为类型数组，如 `type: ['string', 'null']`；可空或多类型联合必须统一采用标准 `oneOf` 结构，如 `oneOf: [{ type: 'string' }, { type: 'null' }]`，确保工具定义顺利通过宿主编译与模型 SDK 代码生成。
 
 ---
 
@@ -282,6 +282,8 @@ ADR Writing Guidelines (writing-for-agents):
                      [ board_list ]
                    id: "post-1725300000-xyz"
 ```
+
+上图的对称输入依赖一次跨端改名，入参蛇形与出参驼峰必然不同名。调用方能够完成这次改名，前提是两端契约都可读：入参字段名必须由宿主渲染成结构化类型抵达调用方，不能退化成一个不透明的整体类型。入参契约的可读性由 `ADR-0043` 定义，本文只负责两端命名。
 
 ---
 

@@ -205,6 +205,18 @@ test('usageSectionText: 规范 System Prompt 段落结构与说明', () => {
   assert.ok(text.includes('subagent'));
 });
 
+test('usageSectionText: 说明派发与回执的选型依据 (Spec 054)', () => {
+  const zh = usageSectionText(null, { locale: 'zh' });
+  assert.ok(zh.includes('选型要点'));
+  assert.ok(zh.includes('task_report') && zh.includes('不要用它发起新任务'));
+  assert.ok(zh.includes('不能呼叫自身会话'));
+
+  const en = usageSectionText(null, { locale: 'en' });
+  assert.ok(en.includes('Choosing a route'));
+  assert.ok(en.includes('never to dispatch new work'));
+  assert.ok(en.includes('cannot call itself'));
+});
+
 test('apply: 插件初始化、工具注册与 System Prompt 挂载', async (t) => {
   const tmpDir = await createTempDir();
   t.after(async () => {

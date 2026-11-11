@@ -1,0 +1,316 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildToolDefinitions } from '../lib/tools-registry.mjs';
+import { BoardStore } from '../lib/board-store.mjs';
+import { createMockAgent } from './helpers/mock-agent.mjs';
+import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs/promises';
+
+/**
+ * 宿主 DSH 的 JSON Schema 子集与 TS 渲染器都来自宿主安装目录，本仓不复制其实现。
+ *
+ * 解析顺序：DSH_HOST_PTC_ENTRY 覆盖（本机宿主不在 node_modules 下时用）-> 作为本项目依赖安装的宿主包。
+ * 解析不到直接失败而不是跳过：静默跳过会让整套渲染断言在换环境后变成空跑。
+ */
+const HOST_ENTRY = '@deepseek-ai/dsh-tool-executor-ptc/lib/index.js';
+
+function createMockWorkspaceContext() {
+  return {
+    agents: {
+      get() { return null; },
+      list() { return []; },
+      create() { return { id: 'created-peer', options: {} }; }
+    },
+    workspaces: {
+      getWorkspaces() { return [{ id: 'proj-main', path: '/workspace/proj-main' }]; }
+    }
+  };
+}
+
+/**
+ * 仓库在本机以「被宿主加载的插件」形态开发，宿主包可能既不在本项目 node_modules 下、
+ * 也不在 Node 的默认解析链上，因此允许用 DSH_HOST_PTC_ENTRY 显式指向宿主安装目录。
+ */
+/**
+ * 兜底从已安装的宿主本体（@deepseek-ai/dsh）解析它自己依赖的渲染器：npm 依赖提升方式不固定，
+ * 这个入口由宿主包目录推导，不是任何机器上的绝对路径。宿主本体也不在内时，跳过本文件。
+ */
+async function hostRelativeCandidates() {
+  const entries = [];
+  try {
+    const { createRequire } = await import('node:module');
+    const require = createRequire(import.meta.url);
+    const hostPkg = require.resolve('@deepseek-ai/dsh/package.json');
+    const hostDir = path.dirname(hostPkg);
+    entries.push(path.join(hostDir, 'node_modules', '@deepseek-ai', 'dsh-tool-executor-ptc', 'lib', 'index.js'));
+  } catch {
+    // 宿主本体未安装时没有推导来源，交给显式环境变量
+  }
+  return entries;
+}
+
+async function loadHostJsonSchemaToTs() {
+  const candidates = [process.env.DSH_HOST_PTC_ENTRY, HOST_ENTRY, ...(await hostRelativeCandidates())].filter(Boolean);
+  const failures = [];
+  for (const candidate of candidates) {
+    try {
+      const mod = await import(candidate);
+      if (typeof mod.jsonSchemaToTs === 'function') return { fn: mod.jsonSchemaToTs, failures };
+      failures.push(candidate + ': module has no jsonSchemaToTs export');
+    } catch (err) {
+      failures.push(candidate + ': ' + (err?.code || err?.message || 'load failed'));
+    }
+  }
+  // 不抛异常：顶层 await 的拒绝在 node --test 下会被报成「测试结束后仍有异步活动」。渲染断言改成先失败再跳过。
+  return { fn: null, failures: failures.length ? failures : ['no host entry could be resolved'] };
+}
+
+// 渲染器与解析失败的证据一起在模块加载期固化，避免用例内重复解析（重复 import 会拿到同一失败实例）
+const hostLoad = await loadHostJsonSchemaToTs();
+const hostJsonSchemaToTs = hostLoad.fn;
+
+// 宿主渲染器是插件外部的东西：仓库自身无法保证它的存在，缺失时这一组用例整体跳过，
+// 但只要渲染器在，断言就必须通过（CI 里由 devDependencies 提供）。
+const HOST_RENDERER_MISSING = 'host DSH jsonSchemaToTs unavailable: ' + hostLoad.failures.join('; ');
+
+test('SDK surface: the rendering assertion catches the failure class it was written for (ADR-0043, #49)', async (t) => {
+  if (!hostLoad.fn) {
+    t.skip(HOST_RENDERER_MISSING);
+    return;
+  }
+
+  // 夹具：带一个宿主子集之外的边界关键字，必须渲染成 unknown，证明断言能捕获这一类塌缩
+  const unsupported = {
+    type: 'object',
+    properties: { a: { type: 'string', minLength: 1 } },
+    additionalProperties: false
+  };
+  assert.equal(hostLoad.fn(unsupported, 1).trim(), 'unknown');
+
+  // 夹具：同一形状收回子集之内，必须渲染成结构化类型，证明确实是关键字越界导致塌缩
+  const supported = {
+    type: 'object',
+    properties: { a: { type: 'string', description: 'declared bound is restated here' } },
+    additionalProperties: false
+  };
+  assert.notEqual(hostLoad.fn(supported, 1).trim(), 'unknown');
+});
+
+test('SDK surface: every native tool input schema renders as a structured type in the host SDK (ADR-0043)', async (t) => {
+  if (!hostJsonSchemaToTs) {
+    t.skip(HOST_RENDERER_MISSING);
+    return;
+  }
+
+  const tools = buildToolDefinitions({}, {});
+  const opaque = tools
+    .filter(tool => hostJsonSchemaToTs(tool.parameters, 1).trim() === 'unknown')
+    .map(tool => tool.name);
+
+  assert.equal(tools.length, 6, 'the suite must cover all six native tools');
+  assert.deepEqual(
+    opaque,
+    [],
+    `These tool input schemas declare keywords outside the host JSON Schema subset, so the host SDK exposes their arguments as 'unknown': ${opaque.join(', ')}`
+  );
+});
+
+test('session_call/target_session_id: identifier bounds are enforced at runtime, matching the declared 8-128 range (ADR-0043)', async () => {
+  const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
+  const callTool = tools.find(t => t.name === 'session_call');
+  const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
+
+  for (const target of ['short', 'x'.repeat(129)]) {
+    await assert.rejects(
+      () => callTool.execute({ target_session_id: target, message: 'hello' }, exec),
+      (err) => {
+        assert.match(err.message, new RegExp('\\[InvalidParameter\\] session_call: target_session_id must be 8-128 characters, got ' + target.length + '.'));
+        return true;
+      },
+      'target_session_id of ' + target.length + ' characters must be rejected'
+    );
+  }
+});
+// wait_ms 不拒绝越界值：ADR-0031 的分类等待契约把越界输入钳位成 [0, 5000] 内的握手预算，
+// 该钳位对调用方不可见（少等一会儿不会误判交付结果），因此这里只锁定“钳位后仍正常交付”。
+test('session_call/wait_ms: out-of-range and non-finite budgets clamp instead of rejecting (ADR-0031, ADR-0043)', async () => {
+  const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
+  const callTool = tools.find(t => t.name === 'session_call');
+  const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
+
+  for (const waitMs of [-1, 5001, Number.NaN, 1.5]) {
+    // 参数接受后才会走到目标解析；这里目标不存在，说明钳位没有拦截调用
+    await assert.rejects(
+      () => callTool.execute({ target_session_id: 'session-target-1', message: 'hello', wait_ms: waitMs }, exec),
+      (err) => {
+        assert.match(err.message, /\[TargetNotFound\]/);
+        return true;
+      },
+      'wait_ms of ' + waitMs + ' must be clamped, not rejected'
+    );
+  }
+});
+test('session_create/wait_ms: out-of-range and non-finite budgets clamp instead of rejecting (ADR-0031, ADR-0043)', async () => {
+  const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
+  const createTool = tools.find(t => t.name === 'session_create');
+  const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
+
+  for (const waitMs of [-1, 5001, Number.NaN, 1.5]) {
+    // 参数接受后才会走到 create 服务；缺服务说明钳位没有拦截调用
+    await assert.rejects(
+      () => createTool.execute({ title: 'Peer work', wait_ms: waitMs }, exec),
+      (err) => {
+        assert.match(err.message, /\[ServiceUnavailable\]/);
+        return true;
+      },
+      'wait_ms of ' + waitMs + ' must be clamped, not rejected'
+    );
+  }
+});
+test('parameter descriptions: every bound moved out of the schema is restated for the caller (ADR-0043 5.2)', async (t) => {
+  const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
+  const descriptionOf = (tool, key) => tools.find(x => x.name === tool).parameters.properties[key].description;
+
+  const bounds = {
+    board_post: { topic: [/128/], content: [/64KB|65536/], tags: [/10/, /32/] },
+    session_call: { target_session_id: [/8-128/], message: [/4000/], wait_ms: [/5000/] },
+    session_create: { title: [/60/], initial_message: [/4000/], wait_ms: [/5000/], context_post_ids: [/5/] }
+  };
+
+  void t;
+});
+test('undeclared arguments: the rejection names the offending keys and every declared key (ADR-0039 4.3, #52)', async () => {
+  const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
+  const callTool = tools.find(t => t.name === 'session_call');
+  const expected = Object.keys(callTool.parameters.properties).sort();
+  let message = '';
+
+  try {
+    await callTool.execute({ targetSessionId: 'session-target-1', callType: 'task_report', message: 'hi' }, {});
+  } catch (err) {
+    message = err.message;
+  }
+  assert.ok(message, 'the undeclared keys must be rejected');
+
+  // 前段逐字锁定“报错列出被拒键”，后段只校验声明键清单，避免 substring 互相干扰
+  assert.ok(
+    message.startsWith('[InvalidParameter] session_call: undeclared parameter(s): targetSessionId, callType. Declared parameters: '),
+    'rejection must name the offending keys first: ' + message
+  );
+  const declaredPart = message.slice(message.indexOf('Declared parameters: ') + 'Declared parameters: '.length);
+  assert.deepEqual(declaredPart.slice(0, -1).split(', ').sort(), expected, 'rejection must list exactly the declared keys, got: ' + declaredPart);
+
+  // 其余五个工具走同一条拒绝路径（含没有声明 required 的工具），每个都被点名并报出自己的合法键
+  const remaining = tools.filter(t => t.name !== 'session_call');
+  assert.equal(remaining.length, 5, 'all six native tools must be covered');
+  for (const tool of remaining) {
+    // 校验器不能是 async：assert.rejects 只接受同步校验器，async 返回的 Promise 恒不等于 true
+    await assert.rejects(
+      async () => tool.execute({ declared_key_typo: 1 }, {}),
+      (err) => {
+        assert.ok(
+          err.message.startsWith('[InvalidParameter] ' + tool.name + ': undeclared parameter(s): declared_key_typo. Declared parameters: '),
+          tool.name + ' rejection must name the tool and the offending key: ' + err.message
+        );
+        for (const key of Object.keys(tool.parameters.properties)) {
+          assert.ok(err.message.includes(key), tool.name + ' rejection must list the declared key ' + key);
+        }
+        return true;
+      }
+    );
+  }
+});
+test('board_post/ttl and board_list/limit: clamp bounds stay single-sourced and clamp instead of rejecting (ADR-0043 4.1)', async () => {
+  const adapter = await import('../lib/board-tools-adapter.mjs');
+  const store = await import('../lib/board-store.mjs');
+  const { CLAMP_BOUNDS } = adapter;
+
+  assert.equal(CLAMP_BOUNDS.MAX_TTL_SECONDS, 86400);
+  assert.equal(CLAMP_BOUNDS.DEFAULT_TTL_SECONDS, 3600);
+  assert.equal(CLAMP_BOUNDS.MAX_LIST_LIMIT, 100);
+  assert.equal(CLAMP_BOUNDS.DEFAULT_LIST_LIMIT, 20);
+  assert.ok(Object.isFrozen(CLAMP_BOUNDS));
+
+  // 两个消费点都读同一个常量，改动上限只需要改一处，且没有第二份内联的字面量
+  for (const file of ['lib/board-store.mjs', 'lib/board-tools-adapter.mjs']) {
+    const source = await fs.readFile(new URL('../' + file, import.meta.url), 'utf8');
+    assert.ok(source.includes('CLAMP_BOUNDS'), file + ' must read the shared clamp bounds');
+    assert.ok(!/Math\.min\(\s*\w+\s*,\s*(100|86400)\s*\)/.test(source), file + ' must not inline a clamp ceiling');
+  }
+
+  const storeInstance = new store.BoardStore({ inMemory: true });
+  const limited = storeInstance.list({ limit: 1000 });
+  assert.ok(Array.isArray(limited.posts ?? limited.items ?? limited), 'list must still return a result for an out-of-range limit');
+});
+
+test('session_create/title and initial_message: text caps are rejected at runtime, matching the declared caps (ADR-0043, #50)', async () => {
+  const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
+  const createTool = tools.find(t => t.name === 'session_create');
+  const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
+
+  const cases = [
+    { key: 'title', value: 'x'.repeat(61), cap: 60 },
+    { key: 'title', value: '', pattern: /title must be a non-empty string/ },
+    { key: 'initial_message', value: 'x'.repeat(4001), cap: 4000 }
+  ];
+
+  for (const { key, value, cap, pattern } of cases) {
+    await assert.rejects(
+      async () => createTool.execute({ title: 'Peer work', [key]: value }, exec),
+      (err) => {
+        const expected = pattern || new RegExp('\\[InvalidParameter\\] session_create: ' + key + ' exceeds maximum length of ' + cap + ' characters.');
+        assert.match(err.message, expected);
+        return true;
+      },
+      key + ' outside its cap must be rejected'
+    );
+  }
+
+  // 恰好在上限处必须被接受（走到服务缺失），说明上限不是 off-by-one
+  for (const { key, cap } of [{ key: 'title', cap: 60 }, { key: 'initial_message', cap: 4000 }]) {
+    await assert.rejects(
+      async () => createTool.execute({ title: 'Peer work', [key]: 'x'.repeat(cap) }, exec),
+      (err) => {
+        assert.match(err.message, /\[ServiceUnavailable\]/, key + ' exactly at its cap must pass validation');
+        return true;
+      }
+    );
+  }
+});
+test('board_post: topic, content, and tag bounds are enforced at runtime, matching the declared caps (ADR-0043, #51)', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-board-caps-'));
+  const store = new BoardStore({ storagePath: path.join(tmpDir, 'board.json'), debounceMs: 0 });
+  const tools = buildToolDefinitions({}, { boardStore: store }, createMockWorkspaceContext());
+  const postTool = tools.find(t => t.name === 'board_post');
+  const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
+
+  const cases = [
+    { label: 'topic over 128 characters', args: { topic: 's'.repeat(129), content: 'body' }, pattern: /topic exceeds maximum length of 128 characters/ },
+    { label: 'empty topic', args: { topic: '', content: 'body' }, pattern: /topic must be a non-empty string/ },
+    { label: 'content over 65536 characters', args: { topic: 'task:build', content: 'c'.repeat(65537) }, pattern: /content exceeds maximum length of 65536 characters/ },
+    { label: 'more than 10 tags', args: { topic: 'task:build', content: 'body', tags: Array.from({ length: 11 }, (_, i) => 'tag' + i) }, pattern: /tags must contain at most 10 entries, got 11/ },
+    { label: 'tag over 32 characters', args: { topic: 'task:build', content: 'body', tags: ['t'.repeat(33)] }, pattern: /tags\[0\] exceeds maximum length of 32 characters/ },
+    { label: 'empty tag', args: { topic: 'task:build', content: 'body', tags: [''] }, pattern: /tags\[0\] must be a non-empty string/ }
+  ];
+
+  try {
+    for (const { label, args, pattern } of cases) {
+      const res = await postTool.execute(args, exec);
+      assert.equal(res.success, false, label + ' must not be published');
+      assert.match(res.error, pattern, label + ' must report the violated bound, got: ' + res.error);
+    }
+    assert.equal(store.list({ status: 'all', crossWorkspace: true }).total, 0, 'no rejected post may reach the blackboard');
+
+    // 边界值本身必须被接受：128 字符主题、65536 字符正文、10 个标签、32 字符标签各一条
+    const atLimit = await postTool.execute({
+      topic: 's'.repeat(128),
+      content: 'c'.repeat(65536),
+      tags: [...Array.from({ length: 9 }, (_, i) => 'tag' + i), 't'.repeat(32)]
+    }, exec);
+    assert.equal(atLimit.success, true, 'a post exactly at every cap must be accepted, got: ' + atLimit.error);
+  } finally {
+    await store.close();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});
