@@ -171,23 +171,23 @@ test('session_create/wait_ms: out-of-range and non-finite budgets clamp instead 
     );
   }
 });
+const RESTATED_BOUNDS = {
+  board_post: { topic: ['128'], content: ['64KB'], tags: ['10', '32'], ttl: ['86400', '3600'] },
+  board_list: { limit: ['100', '20'] },
+  session_call: { target_session_id: ['8-128'], message: ['4000'], wait_ms: ['5000'] },
+  session_create: { title: ['60'], initial_message: ['4000'], wait_ms: ['5000'], context_post_ids: ['5'] },
+  session_query: { limit: ['100', '50'] }
+};
+
 test('parameter descriptions: every bound moved out of the schema is restated for the caller (ADR-0043 5.2)', () => {
   // 两个语种都要查：描述是模型读到的唯一约束来源，只保证一种语言的文案等于只保证一条路。
+  // 右值是该字段在描述里必须出现的数字，逐条对齐 lib/board-bounds.mjs 与 PEER_SESSION_CONSTANTS；
+  // 改常量而忘记改文案时，这里先红。
   for (const lang of ['zh', 'en']) {
     const tools = buildToolDefinitions({}, { config: { locale: lang } });
     const descriptionOf = (tool, key) => tools.find(x => x.name === tool).parameters.properties[key].description;
 
-  // 左值是入参 schema 已经不再声明的边界；右值是描述里必须出现的那个数字，
-  // 直接取自常量与本轮实测，改动常量而忘记改文案时这里会先红。
-  const bounds = {
-    board_post: { topic: ['128'], content: ['64KB'], tags: ['10', '32'], ttl: ['86400'] },
-    board_list: { limit: ['100'] },
-    session_call: { target_session_id: ['8-128'], message: ['4000'], wait_ms: ['5000'] },
-    session_create: { title: ['60'], initial_message: ['4000'], wait_ms: ['5000'], context_post_ids: ['5'] },
-    session_query: { limit: ['100'] }
-  };
-
-  for (const [tool, fields] of Object.entries(bounds)) {
+    for (const [tool, fields] of Object.entries(RESTATED_BOUNDS)) {
       for (const [key, needles] of Object.entries(fields)) {
         const text = descriptionOf(tool, key);
         assert.equal(typeof text, 'string', `${lang} ${tool}.${key} must carry a description`);
@@ -199,6 +199,17 @@ test('parameter descriptions: every bound moved out of the schema is restated fo
         }
       }
     }
+  }
+});
+
+test('parameter descriptions: a field that keeps no bound says so instead of leaving the reader to guess (#53)', () => {
+  // session_call.context_post_ids 既没有上限也不截断，描述若沉默，读 schema 的人无从知道它与
+  // session_create 的同名字段不同。这条把「无上限」本身钉成可读的事实。
+  for (const lang of ['zh', 'en']) {
+    const tools = buildToolDefinitions({}, { config: { locale: lang } });
+    const text = tools.find(t => t.name === 'session_call').parameters.properties.context_post_ids.description;
+    assert.equal(typeof text, 'string', `${lang} session_call.context_post_ids must carry a description`);
+    assert.doesNotMatch(text, /\b5\b/, `${lang} session_call.context_post_ids must not borrow session_create's cap, got: ${text}`);
   }
 });
 test('undeclared arguments: the rejection names the offending keys and every declared key (ADR-0039 4.3, #52)', async () => {

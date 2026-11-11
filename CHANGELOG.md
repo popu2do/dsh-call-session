@@ -12,7 +12,7 @@ Host compatibility release restoring activation on Cordis 4.2 compositions (Deep
 
 ### Added
 - **Host-visible input schema contract (ADR-0043)**: every native tool input renders as a structured type in the host SDK, proven by a rendering assertion pinned against the installed host generator.
-- **`lib/board-bounds.mjs`**: single source for the board and session bounds — `POST_BOUNDS`, `CLAMP_BOUNDS`, `TARGET_SESSION_ID_BOUNDS`, plus `describeTargetLengthViolation`. It has no business dependencies, so the board store no longer imports the tool adapter (ADR-0024).
+- **`lib/board-bounds.mjs`**: single source for the board and session bounds — `POST_BOUNDS`, `CLAMP_BOUNDS`, `TARGET_SESSION_ID_BOUNDS`, plus `describeTargetLengthViolation`. It has no business dependencies, and the clamp constants it owns no longer reach the board store through the tool adapter (ADR-0024).
 
 ### Changed
 - **BREAKING**: `POST_BOUNDS` fields are renamed from `*_MAX_LENGTH` to `*_MAX_CHARS` (topic versus tag text) and are no longer re-exported from `lib/board-tools-adapter.mjs`; import them from `lib/board-bounds.mjs`.
@@ -31,10 +31,10 @@ Host compatibility release restoring activation on Cordis 4.2 compositions (Deep
 ### Still declared in the schema
 These keywords stay in the input schemas because the host subset renders them; none of them repeats a runtime check.
 
-- **`enum`** — `board_clear.mode`, `session_call.call_type`, `session_create.call_type`, all rendered from `CALL_TYPES`. The enumeration is the only gate; there is no second validator behind it.
+- **`enum`** — `board_clear.mode`, `session_call.call_type`, `session_create.call_type`. Two different arrangements sit behind these, and neither is changed by this release. `call_type` is re-checked against `CALL_TYPES` by the runtime validators in `lib/session-call.mjs`, `lib/session-create.mjs`, and `lib/native-message-transport.mjs`, so the enum and the validators agree by construction. `board_clear.mode` has no runtime check: the adapter reads it as `args.mode === 'purge' ? 'delete' : 'archive'`, so any value other than `purge` clears in `dismiss` mode instead of being rejected.
 - **`default`** — `board_post.ttl` (3600), `board_list.limit` (20), `session_query.limit` (50), and the boolean flags. Defaults are hints for the caller; the documented ceilings (86400 seconds, 100 rows) are clamped at the call site, not declared.
-- **`items: { type: 'string' }`** — `board_post.tags`, `session_call.context_post_ids`, `session_create.context_post_ids`. Container shape stays declared; cardinality does not (`tags` capped at 10 items, `context_post_ids` truncated at 5).
-- **`required`** and **`description`** — the description string is the only channel through which a caller learns a bound the schema gave up (ADR-0043 5.2), which is why every moved bound is restated there.
+- **`items: { type: 'string' }`** — `board_post.tags` (rejected beyond 10 items), `session_create.context_post_ids` (silently truncated to 5), and `session_call.context_post_ids` (no cardinality bound; duplicates and blanks are dropped, every remaining ID is delivered). Container shape stays declared; cardinality does not.
+- **`required`** and **`description`** — the description string is the only channel through which a caller learns a bound the schema gave up (ADR-0043 5.2), which is why every moved bound is restated there and asserted for both locales.
 
 ## [0.1.12] - 2026-11-06
 

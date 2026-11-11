@@ -14,6 +14,7 @@ export interface ClampBounds {
   readonly DEFAULT_TTL_SECONDS: number;
   readonly MAX_TTL_SECONDS: number;
   readonly DEFAULT_LIST_LIMIT: number;
+  readonly DEFAULT_SESSION_QUERY_LIMIT: number;
   readonly MAX_LIST_LIMIT: number;
 }
 
