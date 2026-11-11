@@ -68,6 +68,32 @@ test('ADR 索引一致性：README.md 目录矩阵与物理磁盘文件 1:1 双�
   }
 });
 
+test('ADR 索引排序：同一分组内 ADR 行的编号必须降序，新条目插在它所属编号的位置', async () => {
+  const readme = await fs.readFile(readmePath, 'utf8');
+  const tables = readme.split(/\n(?=\||## )/);
+
+  for (const table of tables) {
+    const ids = Array.from(table.matchAll(/^\| \*\*ADR-(\d{4})\*\* \|/gm)).map(m => Number(m[1]));
+    if (ids.length < 2) continue;
+    const descending = [...ids].sort((a, b) => b - a);
+    assert.deepEqual(ids, descending, `ADR 索引分组必须按编号降序排列，实际为 ${ids.join(' → ')}`);
+  }
+});
+
+test('ADR 历史段：同一 ADR 不得出现重复的记录条目', async () => {
+  const contents = await getFileContents();
+
+  for (const [file, content] of contents.entries()) {
+    const historyIndex = content.lastIndexOf('## 历史') !== -1 ? content.lastIndexOf('## 历史') : content.lastIndexOf('## Status History');
+    if (historyIndex === -1) continue;
+    const history = content.slice(historyIndex);
+    const entries = history.split('\n')
+      .map(line => line.trim())
+      .filter(line => /^- \*\*\d{4}-\d{2}-\d{2}\*\*:/.test(line));
+    assert.equal(new Set(entries).size, entries.length, `${file} 历史段存在完全重复的条目`);
+  }
+});
+
 test('ADR 结构规范性：每篇 ADR 均包含标准 H1 标题、Status 字段、Context 与 Decision 核心段落', async () => {
   const contents = await getFileContents();
 

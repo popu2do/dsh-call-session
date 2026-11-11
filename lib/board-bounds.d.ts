@@ -31,6 +31,6 @@ export declare const TARGET_SESSION_ID_BOUNDS: TargetSessionIdBounds;
  * 判定目标标识是否落在 TARGET_SESSION_ID_BOUNDS 区间内。
  * @param value 已转小写的目标标识
  * @param toolName 触发的工具名，越界时写进报文
- * @returns 合规时返回空串，否则返回 [InvalidParameter] 报文
+ * @returns 合规时返回 null，否则返回 [InvalidParameter] 报文
  */
-export declare function describeTargetLengthViolation(value: string, toolName: string): string;
+export declare function validateTargetLength(value: string, toolName: string): string | null;

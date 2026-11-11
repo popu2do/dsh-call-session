@@ -2,18 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildToolDefinitions } from '../lib/tools-registry.mjs';
 import { NAMING_CONVENTION_TAG } from '../lib/locales/naming.mjs';
+import { POST_BOUNDS, CLAMP_BOUNDS, TARGET_SESSION_ID_BOUNDS } from '../lib/board-bounds.mjs';
+import { PEER_SESSION_CONSTANTS } from '../lib/session-safeguard.mjs';
 import { BoardStore } from '../lib/board-store.mjs';
 import { createMockAgent } from './helpers/mock-agent.mjs';
 import { withToolDefinition, zeroArgToolDefinition } from './helpers/tool-fixtures.mjs';
 import path from 'node:path';
 import os from 'node:os';
+import { homedir } from 'node:os';
 import fs from 'node:fs/promises';
 
 /**
  * 宿主 DSH 的 JSON Schema 子集与 TS 渲染器都来自宿主安装目录，本仓不复制其实现。
  *
- * 解析顺序：DSH_HOST_PTC_ENTRY 覆盖（本机宿主不在 node_modules 下时用）-> 作为本项目依赖安装的宿主包。
- * 解析不到时该组用例跳过而非失败（ADR-0043 §6.1）：渲染器属宿主机设施，仓库无法自带。
+ * 解析顺序：DSH_HOST_PTC_ENTRY 显式覆盖 -> 本项目依赖的宿主包 -> 从宿主本体安装目录推导出的渲染器。
+ * 渲染器随宿主分发，package.json 不把宿主列为依赖（插件由宿主加载，反向依赖会与宿主版本互锁），
+ * 因此宿主缺席的机器上该组用例跳过而非失败（ADR-0043 §6.1），跳过原因写进测试报告。
  * 文件末尾的覆盖用例把跳过原因写进测试报告，避免换环境后整组静默变绿。
  */
 const HOST_ENTRY = '@deepseek-ai/dsh-tool-executor-ptc/lib/index.js';
@@ -37,19 +41,28 @@ function createMockWorkspaceContext() {
  *
  * 兜底从已安装的宿主本体（@deepseek-ai/dsh）解析它自己依赖的渲染器：npm 依赖提升方式不固定，
  * 这个入口由宿主包目录推导，不是任何机器上的绝对路径。宿主本体也不在内时整组用例跳过。
+ * 宿主安装在哪儿不由本仓决定，因此按常见落点逐一试探：本项目 node_modules、$DSH_HOME 全局目录、
+ * POSIX 与 npm 的全局前缀、npm 未归入 node 前缀时的 ~/.local 目录。
  */
 async function hostRelativeCandidates() {
-  const entries = [];
+  const { resolveDshHome } = await import('../lib/board-store.mjs');
+  const hostDirs = [];
   try {
     const { createRequire } = await import('node:module');
     const require = createRequire(import.meta.url);
-    const hostPkg = require.resolve('@deepseek-ai/dsh/package.json');
-    const hostDir = path.dirname(hostPkg);
-    entries.push(path.join(hostDir, 'node_modules', '@deepseek-ai', 'dsh-tool-executor-ptc', 'lib', 'index.js'));
+    hostDirs.push(path.dirname(require.resolve('@deepseek-ai/dsh/package.json')));
   } catch {
-    // 宿主本体未安装时没有推导来源，交给显式环境变量
+    // 宿主本体不在本项目的解析链上，继续试全局安装位置
   }
-  return entries;
+  // 全局安装时宿主本身就在前缀下：<prefix>/@deepseek-ai/dsh，其依赖与它同处 <prefix>/@deepseek-ai/dsh/node_modules 或并列提升
+  // 宿主的三处常见落点：$DSH_HOME、POSIX 全局前缀、npm 全局安装（不与 node 同前缀时）
+  hostDirs.push(
+    path.join(resolveDshHome(), 'node_modules', '@deepseek-ai', 'dsh'),
+    path.join(path.dirname(path.dirname(process.execPath)), 'lib', 'node_modules', '@deepseek-ai', 'dsh'),
+    '/usr/local/lib/node_modules/@deepseek-ai/dsh',
+    path.join(homedir(), '.local', 'lib', 'node_modules', '@deepseek-ai', 'dsh')
+  );
+  return hostDirs.map(hostDir => path.join(hostDir, 'node_modules', '@deepseek-ai', 'dsh-tool-executor-ptc', 'lib', 'index.js'));
 }
 
 async function loadHostJsonSchemaToTs() {
@@ -172,13 +185,29 @@ test('session_create/wait_ms: out-of-range and non-finite budgets clamp instead 
     );
   }
 });
+// 描述里必须出现的数字一律从常量拼出：常量改了而文案没跟，这里先红；只钉字面量则会与常量脱钩。
 const RESTATED_BOUNDS = {
-  board_post: { topic: ['128'], content: ['64KB'], tags: ['10', '32'], ttl: ['86400', '3600'] },
-  board_list: { limit: ['100', '20'] },
+  board_post: {
+    topic: [String(POST_BOUNDS.TOPIC_MAX_CHARS)],
+    // 正文上限在文案里写作 64KB：65536 字符是同一数值的另一种写法，针脚按 KB 形态钉
+    content: [`${POST_BOUNDS.CONTENT_MAX_CHARS / 1024}KB`],
+    tags: [String(POST_BOUNDS.TAG_MAX_COUNT), String(POST_BOUNDS.TAG_MAX_CHARS)],
+    ttl: [String(CLAMP_BOUNDS.MAX_TTL_SECONDS), String(CLAMP_BOUNDS.DEFAULT_TTL_SECONDS)]
+  },
+  board_list: { limit: [String(CLAMP_BOUNDS.MAX_LIST_LIMIT), String(CLAMP_BOUNDS.DEFAULT_LIST_LIMIT)] },
   board_clear: { mode: ['dismiss', 'purge'] },
-  session_call: { target_session_id: ['8-128'], message: ['4000'], wait_ms: ['5000'] },
-  session_create: { title: ['60'], initial_message: ['4000'], wait_ms: ['5000'], context_post_ids: ['5'] },
-  session_query: { limit: ['100', '50'] }
+  session_call: {
+    target_session_id: [`${TARGET_SESSION_ID_BOUNDS.MIN_CHARS}-${TARGET_SESSION_ID_BOUNDS.MAX_CHARS}`],
+    message: [String(PEER_SESSION_CONSTANTS.MAX_MESSAGE_LENGTH)],
+    wait_ms: ['5000']
+  },
+  session_create: {
+    title: [String(PEER_SESSION_CONSTANTS.MAX_TITLE_LENGTH)],
+    initial_message: [String(PEER_SESSION_CONSTANTS.MAX_MESSAGE_LENGTH)],
+    wait_ms: ['5000'],
+    context_post_ids: [String(PEER_SESSION_CONSTANTS.MAX_CONTEXT_POST_IDS)]
+  },
+  session_query: { limit: [String(CLAMP_BOUNDS.MAX_LIST_LIMIT), String(CLAMP_BOUNDS.DEFAULT_SESSION_QUERY_LIMIT)] }
 };
 
 test('parameter descriptions: every bound moved out of the schema is restated for the caller (ADR-0043 5.2)', () => {
@@ -201,6 +230,19 @@ test('parameter descriptions: every bound moved out of the schema is restated fo
         }
       }
     }
+  }
+});
+
+test('parameter descriptions: a clamp bound states the value it falls back to, not just the ceiling (#53)', () => {
+  // 「设为 0 表示使用默认值」是 ttl 语义的一部分：只写 0 而不写落到哪个默认值，调用方无从预期到期时间。
+  for (const lang of ['zh', 'en']) {
+    const tools = buildToolDefinitions({}, { config: { locale: lang } });
+    const text = tools.find(t => t.name === 'board_post').parameters.properties.ttl.description;
+    assert.match(text, /0/, `${lang} board_post.ttl must mention the zero shortcut, got: ${text}`);
+    assert.ok(
+      text.includes(String(CLAMP_BOUNDS.DEFAULT_TTL_SECONDS)),
+      `${lang} board_post.ttl must name the default it falls back to, got: ${text}`
+    );
   }
 });
 
@@ -296,6 +338,22 @@ test('undeclared arguments: a tool that declares no properties closes its input 
   assert.equal(executed, true);
 });
 
+test('undeclared arguments: the six shipped tools accept an empty argument object (ADR-0039 4.3, #52)', async () => {
+  // 夹具证明的是闸门自己的分支；这里再钉住真实装配：不建适配器、不挂 store 时，
+  // 空参数必须照常流到各自的执行体（其余参数校验照常抛 [InvalidParameter]，但从未声明过的空对象不算违规）。
+  const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
+  assert.equal(tools.length, 6);
+  for (const tool of tools) {
+    let error = null;
+    try {
+      await tool.execute({}, {});
+    } catch (err) {
+      error = err;
+    }
+    assert.ok(error === null || !/undeclared parameter/.test(error.message), tool.name + ' must not reject {} as undeclared: ' + error?.message);
+  }
+});
+
 test('board_post/ttl and board_list/limit: clamp bounds stay single-sourced and clamp instead of rejecting (ADR-0043 4.1)', async () => {
   const bounds = await import('../lib/board-bounds.mjs');
   const store = await import('../lib/board-store.mjs');
@@ -360,6 +418,13 @@ test('board_post: topic, content, and tag bounds are enforced at runtime, matchi
   const postTool = tools.find(t => t.name === 'board_post');
   const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
 
+  // ttl 属钳位而非拒绝：0、负数、超上限都不报错，分别落到默认值与上限
+  const ttlCases = [
+    { ttl: 0, horizon: CLAMP_BOUNDS.DEFAULT_TTL_SECONDS * 1000 },
+    { ttl: -5, horizon: CLAMP_BOUNDS.DEFAULT_TTL_SECONDS * 1000 },
+    { ttl: CLAMP_BOUNDS.MAX_TTL_SECONDS * 10, horizon: CLAMP_BOUNDS.MAX_TTL_SECONDS * 1000 }
+  ];
+
   const cases = [
     { label: 'topic over 128 characters', args: { topic: 's'.repeat(129), content: 'body' }, pattern: /topic exceeds maximum length of 128 characters/ },
     { label: 'empty topic', args: { topic: '', content: 'body' }, pattern: /topic must be a non-empty string/ },
@@ -384,6 +449,18 @@ test('board_post: topic, content, and tag bounds are enforced at runtime, matchi
       tags: [...Array.from({ length: 9 }, (_, i) => 'tag' + i), 't'.repeat(32)]
     }, exec);
     assert.equal(atLimit.success, true, 'a post exactly at every cap must be accepted, got: ' + atLimit.error);
+
+    // clamp 语义：越界的 ttl 不改报错，而是被夹进有效区间，到期时间落在默认值或上限上
+    for (const { ttl, horizon } of ttlCases) {
+      const res = await postTool.execute({ topic: 'task:ttl', content: 'body', ttl }, exec);
+      assert.equal(res.success, true, `ttl=${ttl} must clamp instead of reject, got: ${res.error}`);
+      // 断言真正的钳位值：返回值里的到期时间与创建时间之差即生效的 TTL（留 5 秒执行余量）
+      const lifetimeMs = Date.parse(res.expiresAt) - Date.parse(res.createdAt);
+      assert.ok(
+        Math.abs(lifetimeMs - horizon) < 5000,
+        `ttl=${ttl} must clamp to ${horizon / 1000}s, got ${lifetimeMs / 1000}s`
+      );
+    }
   } finally {
     await store.close();
     await fs.rm(tmpDir, { recursive: true, force: true });

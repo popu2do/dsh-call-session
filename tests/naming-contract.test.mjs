@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { buildToolDefinitions, NATIVE_TOOL_NAMES } from '../lib/tools-registry.mjs';
 import {
   NAMING_CONVENTION_TAG,
+  NAMING_EXAMPLE,
   describeNamingNote,
+  getNamingContract,
   describeRejectionNote,
   toInboundKeyCandidate
 } from '../lib/locales/naming.mjs';
@@ -50,7 +52,35 @@ test('naming contract: an output-style key is corrected to its snake_case input 
   assert.ok(plain.includes(NAMING_CONVENTION_TAG), plain);
 
   assert.equal(toInboundKeyCandidate('postId'), 'post_id');
+  assert.ok(!('declared' in getNamingContract('en')), 'declared 与 note 重复，已删除');
   assert.equal(toInboundKeyCandidate('target_session_id'), 'target_session_id');
+});
+
+test('naming contract: both locales state one rule in their own words, examples shared', () => {
+  for (const locale of SUPPORTED_LOCALES) {
+    const contract = getNamingContract(locale);
+    // 每个语种只保留成句的字段与组装函数，示例是同一对键，不得在语种对象里各抄一份
+    assert.deepEqual(
+      Object.keys(contract).sort(),
+      ['differs', 'inbound', 'note', 'output', 'rejection'],
+      locale + ': 契约字段与 ADR-0044 4.1 一致'
+    );
+    for (const key of ['inbound', 'output', 'differs']) {
+      assert.equal(typeof contract[key], 'string', locale + '.' + key + ' 必须是句子');
+      assert.ok(contract[key].length > 0, locale + '.' + key + ' 不得为空');
+    }
+  }
+  const shared = NAMING_EXAMPLE;
+  assert.equal(shared.inbound, 'target_session_id');
+  assert.equal(shared.output, 'targetSessionId');
+  for (const locale of SUPPORTED_LOCALES) {
+    const note = describeNamingNote(locale);
+    // 全角括号与 U+2192 箭头由语种句式负责，这里只钉住示例本身取自常量
+    assert.ok(
+      note.includes(shared.output) && note.includes(shared.inbound),
+      locale + ': 尾注里的示例取自共享常量'
+    );
+  }
 });
 
 test('naming contract: the rejection sentence keeps its ADR-0043 shape and appends the correction', async () => {

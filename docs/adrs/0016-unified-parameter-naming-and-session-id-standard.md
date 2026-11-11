@@ -335,8 +335,7 @@ ADR Writing Guidelines (writing-for-agents):
 ## 历史
 
 - **2026-09-11**: Proposed and Accepted by Architecture Lead as part of `spec-unification-team` Task 1.
-- **2026-11-11**: `session_query` 出参移除与 `totalCount` 同值的 `count`；命名约定改由 [ADR-0044](./0044-naming-disclosure-and-single-count-authority.md) 在工具描述、系统提示词与拒绝报错三处披露。
-- **2026-11-11**: `session_query` 出参移除与 `totalCount` 同值的 `count`，命名约定改由 [ADR-0044](./0044-naming-disclosure-and-single-count-authority.md) 在工具描述、系统提示词与拒绝报错三处披露。
+- **2026-11-11**: `session_query` 出参 `count` 被 [ADR-0044](./0044-naming-disclosure-and-single-count-authority.md) 取代，会话总数只保留 `totalCount`；命名约定本身改由该 ADR 在工具描述、系统提示词与拒绝报错三处向调用方披露。
 - **Related ADRs**:
   - Amends & Unifies: [ADR-0001](./0001-separation-of-concerns-board-vs-call.md)
   - Amends & Complements: [ADR-0005](./0005-english-metadata-and-two-state-status.md)
