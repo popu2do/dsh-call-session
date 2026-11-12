@@ -62,12 +62,14 @@ Issue #54 records the fix. The routing line landed in the usage section of both 
 3. **Bilingual symmetry**: `lib/locales/zh.mjs` and `lib/locales/en.mjs` carry the same three-part mapping in the same position and the same section order; a change to one voice is a change to the other in the same commit, each with its own assertion.
 4. **Adjacent duplication stays**: the tool-selection guidance below the routing line repeats the report-back half. Issue #54 puts that guidance out of scope, so the duplication is accepted rather than resolved here; a later change that removes it must re-check the routing line still carries the decision.
 
-### 4.2 System Architecture & Topology
+### 4.2 Prompt Section Order & Boundaries
 
-下图是 `usageSectionText` 的段落顺序，不是模块拓扑：这一节没有运行时组件，只有字符串片段及其读取顺序。
+偏离 `template.md` 的「System Architecture & Topology」：这项决策没有运行时组件，唯一的制品是 `usageSectionText` 拼出的字符串，所以本节画段落顺序与读取边界，不画模块拓扑。
+
+数据流：`lib/locales/{zh,en}.mjs` 的段落数组 → `usageSectionText(locale)` 拼接 → 会话首次发言时注入的 System Prompt → 调用方按段落顺序阅读。边界在两端：上游只有常量，下游只有读者，中间没有可变状态。
 
 ```
-usageSectionText(locale)
+usageSectionText(locale)          prompt section order
   ├── call-type list    语义，逐字保留
   ├── routing line      映射，本次新增
   │     dispatch ──┬── task_hard   需回执
