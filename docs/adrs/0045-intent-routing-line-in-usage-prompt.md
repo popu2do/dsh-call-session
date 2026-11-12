@@ -59,7 +59,21 @@ Issue #54 records the fix. The routing line landed in the usage section of both 
 
 1. **Semantics unchanged**: the call-type list above the routing line keeps its wording; routing adds a mapping, and editing a semantic description never requires editing the routing line.
 2. **Review is a dispatch**: a request for another session to review work is stated as a dispatch, not as a report.
-3. **Bilingual symmetry**: `lib/locales/zh.mjs` and `lib/locales/en.mjs` carry the same three-part mapping in the same position.
+3. **Bilingual symmetry**: `lib/locales/zh.mjs` and `lib/locales/en.mjs` carry the same three-part mapping in the same position, and no section heading names the routing rule twice within one locale.
+
+### 4.2 System Architecture & Topology
+
+```
+usageSectionText(locale)
+  ├── 调用意图与收敛规则 (call-type list)   语义，逐字保留
+  ├── 意图路由 (routing line)              映射，本次新增
+  │     派发 ──┬── task_hard   需回执
+  │            └── task_soft   不需回执
+  │     汇报 ──── task_report
+  │     评审 ──── 派发
+  ├── 分工 (session_create / subagent)     工具选择，未改
+  └── 参数命名 (naming)                    ADR-0044
+```
 
 ### 4.3 Interface & Protocol Contracts
 
@@ -84,7 +98,7 @@ The routing entry resolves an intent to exactly one call type:
 ### 5.2 Negative Consequences (Tradeoffs & Mitigations)
 
 - **Tradeoff**: the report-back rule now appears in both the routing line and the tool-selection guidance.
-  - *Mitigation*: the two answer different questions — which type to send, and which tool to call. Neither restates the other's wording.
+  - *Mitigation*: none claimed. Both statements answer which call type to send, and the routing line repeats the report-back half on purpose: it is the half that decides a dispatch, and a reader resolving a type must not have to back out of the routing line to find it. The duplication is the cost of placing the decision where it is read.
 - **Tradeoff**: the routing line sits inside the token-budgeted prompt.
   - *Mitigation*: one line per locale, no per-type expansion.
 
@@ -98,7 +112,7 @@ The routing entry resolves an intent to exactly one call type:
 
 ### 6.1 Automated Verification Suite
 
-- **Unit / Contract Tests**: `tests/plugin-lifecycle.test.mjs` pins the routing rule, requiring a dispatch segment to name only `task_hard` and `task_soft`, a report segment to name `task_report`, and a review request to be stated as a dispatch, in both locales.
+- **Unit / Contract Tests**: `tests/plugin-lifecycle.test.mjs` pins the routing rule in both locales. A dispatch segment must name only `task_hard` and `task_soft`, a report segment must name `task_report`. The review clause is pinned by wording alone: it names in one sentence the type it is not, so any extraction-style assertion would read the boundary sentence as a mapping. Mapping and wording are two different facts, and the suite tests each the way it can be tested.
 - **Localization**: `tests/i18n.test.mjs` keeps the two locales paired.
 
 ### 6.2 Code Review & Maintenance Checklist
