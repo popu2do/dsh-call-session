@@ -197,11 +197,12 @@ test('usageSectionText: 规范 System Prompt 段落结构与说明', () => {
   assert.ok(text.includes('board_list'));
   assert.ok(text.includes('board_clear'));
   assert.equal(text.includes('/dsh-call-session'), false);
-  assert.ok(text.includes('意图分流规则') || text.includes('Intent routing (session_create vs subagent):'));
+  assert.ok(text.includes('意图分流规则'));
   assert.ok(text.includes('创建同级会话'));
   assert.ok(text.includes('新建会话'));
   assert.ok(text.includes('新开 session'));
   assert.ok(text.includes('平级会话'));
+  assert.ok(usageSectionText(null, { locale: 'en' }).includes('Which of session_create or subagent to use:'));
   assert.ok(text.includes('subagent'));
 });
 
