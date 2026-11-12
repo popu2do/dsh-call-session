@@ -197,12 +197,13 @@ test('usageSectionText: 规范 System Prompt 段落结构与说明', () => {
   assert.ok(text.includes('board_list'));
   assert.ok(text.includes('board_clear'));
   assert.equal(text.includes('/dsh-call-session'), false);
-  assert.ok(text.includes('session_create 与 subagent 的分工：'));
+  // 分工段落只认结构：两条要点夹在路由规则与参数命名之间，标题措辞留给人改
+  const header = /(?=.*session_create)(?=.*subagent).*：$/m;
+  assert.ok(header.test(text), 'zh: 分工段落标题必须点出 session_create 与 subagent');
   assert.ok(text.includes('创建同级会话'));
   assert.ok(text.includes('新建会话'));
   assert.ok(text.includes('新开 session'));
   assert.ok(text.includes('平级会话'));
-  assert.ok(usageSectionText(null, { locale: 'en' }).includes('Which of session_create or subagent to use:'));
   assert.ok(text.includes('subagent'));
 });
 

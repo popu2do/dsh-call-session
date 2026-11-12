@@ -59,21 +59,25 @@ Issue #54 records the fix. The routing line landed in the usage section of both 
 
 1. **Semantics unchanged**: the call-type list above the routing line keeps its wording; routing adds a mapping, and editing a semantic description never requires editing the routing line.
 2. **Review is a dispatch**: a request for another session to review work is stated as a dispatch, not as a report.
-3. **Bilingual symmetry**: `lib/locales/zh.mjs` and `lib/locales/en.mjs` carry the same three-part mapping in the same position, and no section heading names the routing rule twice within one locale.
+3. **Bilingual symmetry**: `lib/locales/zh.mjs` and `lib/locales/en.mjs` carry the same three-part mapping in the same position and the same section order; a change to one voice is a change to the other in the same commit.
 
 ### 4.2 System Architecture & Topology
 
+下图是 `usageSectionText` 的段落顺序，不是模块拓扑：这一节没有运行时组件，只有字符串片段及其读取顺序。
+
 ```
 usageSectionText(locale)
-  ├── 调用意图与收敛规则 (call-type list)   语义，逐字保留
-  ├── 意图路由 (routing line)              映射，本次新增
-  │     派发 ──┬── task_hard   需回执
-  │            └── task_soft   不需回执
-  │     汇报 ──── task_report
-  │     评审 ──── 派发
-  ├── 分工 (session_create / subagent)     工具选择，未改
-  └── 参数命名 (naming)                    ADR-0044
+  ├── call-type list    语义，逐字保留
+  ├── routing line      映射，本次新增
+  │     dispatch ──┬── task_hard   需回执
+  │                └── task_soft   不需回执
+  │     report ────── task_report
+  │     review ────── dispatch
+  ├── tool choice       session_create / subagent，未改
+  └── naming            ADR-0044
 ```
+
+段落标题的措辞不在约束范围内，测试只认段落结构：分工段落必须以冒号收尾并同时点出 `session_create` 与 `subagent`，标题怎么写随文案调整。
 
 ### 4.3 Interface & Protocol Contracts
 
