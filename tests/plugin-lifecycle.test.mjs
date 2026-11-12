@@ -197,9 +197,13 @@ test('usageSectionText: 规范 System Prompt 段落结构与说明', () => {
   assert.ok(text.includes('board_list'));
   assert.ok(text.includes('board_clear'));
   assert.equal(text.includes('/dsh-call-session'), false);
-  // 分工段落只认结构：两条要点夹在路由规则与参数命名之间，标题措辞留给人改
-  const header = /(?=.*session_create)(?=.*subagent).*：$/m;
-  assert.ok(header.test(text), 'zh: 分工段落标题必须点出 session_create 与 subagent');
+  // 分工段落只认结构：标题以冒号收尾且同时点出 session_create 与 subagent，措辞留给人改。
+  // 断言「恰好一行命中」，否则「选型要点」这类同时含两词的要点行会顶替掉被删的标题。
+  const header = { zh: /^.*：(?=$)/, en: /^.*:$/ };
+  for (const [locale, line] of [['zh', () => text], ['en', () => usageSectionText(null, { locale: 'en' })]]) {
+    const hits = line().split('\n').filter((row) => /session_create/.test(row) && /subagent/.test(row) && header[locale].test(row));
+    assert.equal(hits.length, 1, locale + ': 分工段落标题必须恰好一行点出 session_create 与 subagent');
+  }
   assert.ok(text.includes('创建同级会话'));
   assert.ok(text.includes('新建会话'));
   assert.ok(text.includes('新开 session'));

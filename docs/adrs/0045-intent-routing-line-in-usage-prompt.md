@@ -59,7 +59,8 @@ Issue #54 records the fix. The routing line landed in the usage section of both 
 
 1. **Semantics unchanged**: the call-type list above the routing line keeps its wording; routing adds a mapping, and editing a semantic description never requires editing the routing line.
 2. **Review is a dispatch**: a request for another session to review work is stated as a dispatch, not as a report.
-3. **Bilingual symmetry**: `lib/locales/zh.mjs` and `lib/locales/en.mjs` carry the same three-part mapping in the same position and the same section order; a change to one voice is a change to the other in the same commit.
+3. **Bilingual symmetry**: `lib/locales/zh.mjs` and `lib/locales/en.mjs` carry the same three-part mapping in the same position and the same section order; a change to one voice is a change to the other in the same commit, each with its own assertion.
+4. **Adjacent duplication stays**: the tool-selection guidance below the routing line repeats the report-back half. Issue #54 puts that guidance out of scope, so the duplication is accepted rather than resolved here; a later change that removes it must re-check the routing line still carries the decision.
 
 ### 4.2 System Architecture & Topology
 
@@ -116,7 +117,7 @@ The routing entry resolves an intent to exactly one call type:
 
 ### 6.1 Automated Verification Suite
 
-- **Unit / Contract Tests**: `tests/plugin-lifecycle.test.mjs` pins the routing rule in both locales. A dispatch segment must name only `task_hard` and `task_soft`, a report segment must name `task_report`. The review clause is pinned by wording alone: it names in one sentence the type it is not, so any extraction-style assertion would read the boundary sentence as a mapping. Mapping and wording are two different facts, and the suite tests each the way it can be tested.
+- **Unit / Contract Tests**: `tests/plugin-lifecycle.test.mjs` pins the routing rule in both locales. A dispatch segment must name only `task_hard` and `task_soft`, a report segment must name `task_report`. The review clause is pinned by wording alone. The coverage limit is real: rewrite the clause while keeping its conclusion and no assertion goes red. Closing that gap would need an assertion on meaning, which the suite does not have.
 - **Localization**: `tests/i18n.test.mjs` keeps the two locales paired.
 
 ### 6.2 Code Review & Maintenance Checklist
