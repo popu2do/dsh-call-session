@@ -627,6 +627,7 @@ test('多工作区边界隔离：三工程交叉调用与 Windows 路径反斜�
 
 test('端到端生命周期总线级联清理测试 (Cordis session/archive, session/remove, workspaceRegistry, dispose)', async () => {
   const eventMap = new Map();
+  const effectDisposers = [];
   const registryEvents = new Map();
 
   const mockWorkspaceRegistry = {
@@ -649,8 +650,15 @@ test('端到端生命周期总线级联清理测试 (Cordis session/archive, ses
       if (!eventMap.has(event)) eventMap.set(event, []);
       eventMap.get(event).push(handler);
     },
+    effect(fn) {
+      const disposer = fn();
+      if (typeof disposer === 'function') effectDisposers.push(disposer);
+    },
     async emit(event, ...args) {
       for (const h of eventMap.get(event) || []) await h(...args);
+      if (event === 'dispose') {
+        for (const disposer of effectDisposers.splice(0)) await disposer();
+      }
     },
     get(name) {
       if (name === 'workspaceRegistry') return mockWorkspaceRegistry;
