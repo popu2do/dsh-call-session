@@ -93,6 +93,7 @@
 
 | ID | Title | Status | Date | Primary Anchors | Document |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| **ADR-0043** | Cordis 4.2 Host API Compatibility for Root Context, Prompt Sections, and Session Lifecycle Events | **Accepted** - Current | 2026-12-09 | `lib/workspace.mjs`, `index.mjs`, `lib/dsh-host-gateway.mjs` | [0043-cordis-4.2-host-api-compatibility.md](./0043-cordis-4.2-host-api-compatibility.md) |
 | **ADR-0041** | Native Candidate Visibility Filter Inside Plugin Scope | **Accepted** - Current | 2026-10-29 | `lib/client.js`, `tests/peer-session-reference.test.mjs`, `tests/host-candidate-contract.test.mjs` | [0041-native-candidate-visibility-filter-in-plugin-scope.md](./0041-native-candidate-visibility-filter-in-plugin-scope.md) |
 | **ADR-0037** | Host Runtime Compatibility Contract, Non-Strict Service Probing, and the Authoritative Engine Range | **Accepted** - Current | 2026-10-23 | `lib/host-services.mjs`, `package.json`, `tests/cordis-activation.test.mjs` | [0037-host-runtime-compatibility-contract.md](./0037-host-runtime-compatibility-contract.md) |
 | **ADR-0033** | Public Surface Contract and Ecosystem Presence Registry | **Accepted** - Current | 2026-10-16 | `presence.json`, `docs/agents/ecosystem-presence.md` | [0033-public-surface-contract.md](./0033-public-surface-contract.md) |

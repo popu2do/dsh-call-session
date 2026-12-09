@@ -25,7 +25,8 @@ import {
   MAX_REPORT_REMINDERS
 } from './lib/turn-stopping-guard.mjs';
 import {
-  normalizeWorkspace
+  normalizeWorkspace,
+  resolveRootContext
 } from './lib/workspace.mjs';
 import {
   getArchivedSessionIds,
@@ -173,7 +174,7 @@ export function runtimeSelfCheck(ctx, callTelemetry, guard) {
  */
 function installRuntimeSelfCheck(ctx, callTelemetry, guard) {
   const read = () => runtimeSelfCheck(ctx, callTelemetry, guard);
-  for (const scope of [ctx, ctx?.root]) {
+  for (const scope of [ctx, resolveRootContext(ctx)]) {
     if (!scope) continue;
     if (typeof scope.provide === 'function') {
       try { scope.provide('callSessionSelfCheck', read); } catch {}
@@ -277,35 +278,59 @@ export function apply(ctx, config = {}) {
     ctx.callTelemetry = callTelemetry;
     ctx.boardStore = boardStore;
   }
-  if (ctx.root && typeof ctx.root.provide === 'function') {
-    try { ctx.root.provide('callTelemetry', callTelemetry); } catch {}
-    try { ctx.root.provide('boardStore', boardStore); } catch {}
-  } else if (ctx.root) {
-    try { ctx.root.callTelemetry = callTelemetry; } catch {}
-    try { ctx.root.boardStore = boardStore; } catch {}
+  const rootCtx = resolveRootContext(ctx);
+  if (rootCtx && typeof rootCtx.provide === 'function') {
+    try { rootCtx.provide('callTelemetry', callTelemetry); } catch {}
+    try { rootCtx.provide('boardStore', boardStore); } catch {}
+  } else if (rootCtx) {
+    try { rootCtx.callTelemetry = callTelemetry; } catch {}
+    try { rootCtx.boardStore = boardStore; } catch {}
   }
+
+  // 会话生命周期清理：新版 DSH 把 session/archive、session/remove、
+  // session/dispose 换成了 session/disposed、workspace/session-archived 与
+  // api-session/removed；这里新旧事件名都尝试订阅，认识哪个就用哪个清理账本。
+  const SESSION_LIFECYCLE_EVENTS = [
+    'session/disposed',
+    'session/dispose',
+    'session/archive',
+    'session/remove',
+    'workspace/session-archived',
+    'api-session/removed'
+  ];
+  const resolveEventSessionId = (payload) => {
+    if (typeof payload === 'string') return payload;
+    return payload?.session?.id ?? payload?.sessionId ?? payload?.id ?? null;
+  };
 
   // Session archive cascade cleanup listener
   const workspaceRegistry = resolveWorkspaceRegistry(ctx);
   if (workspaceRegistry && typeof workspaceRegistry.on === 'function') {
-    workspaceRegistry.on('archiveSession', (sessionId) => {
-      callTelemetry.cleanupSession(sessionId);
-    });
+    try {
+      workspaceRegistry.on('archiveSession', (sessionId) => {
+        callTelemetry.cleanupSession(sessionId);
+      });
+    } catch (err) {
+      logger.debug?.(`[dsh-call-session] workspace archive hook unavailable: ${err?.message || err}`);
+    }
   }
   if (typeof ctx.on === 'function') {
-    ctx.on('session/archive', (sessionId) => {
-      callTelemetry.cleanupSession(typeof sessionId === 'string' ? sessionId : sessionId?.id);
-    });
-    ctx.on('session/remove', (sessionId) => {
-      callTelemetry.cleanupSession(typeof sessionId === 'string' ? sessionId : sessionId?.id);
-    });
-    ctx.on('session/dispose', ({ session }) => {
-      callTelemetry.cleanupSession(session?.id);
-    });
+    const cleanupSessionEvent = (payload) => {
+      const sessionId = resolveEventSessionId(payload);
+      if (sessionId) callTelemetry.cleanupSession(sessionId);
+    };
+    for (const name of SESSION_LIFECYCLE_EVENTS) {
+      try {
+        ctx.on(name, cleanupSessionEvent);
+      } catch {
+        // 旧/新版本不认识的事件名直接跳过
+      }
+    }
   }
 
-  if (typeof ctx.on === 'function') {
-    ctx.on('dispose', async () => {
+  if (typeof ctx.effect === 'function') {
+    // Cordis 4.2 起不再有 'dispose' 事件，用 effect 的清理函数代替。
+    ctx.effect(() => async () => {
       logger.debug?.('[dsh-call-session] Disposing plugin, flushing pending writes...');
       try {
         callTelemetry.clear();
@@ -314,16 +339,42 @@ export function apply(ctx, config = {}) {
         logger.warn?.(`[dsh-call-session] Error during dispose flush: ${err?.message || err}`);
       }
     });
+  } else if (typeof ctx.on === 'function') {
+    try {
+      ctx.on('dispose', async () => {
+        logger.debug?.('[dsh-call-session] Disposing plugin, flushing pending writes...');
+        try {
+          callTelemetry.clear();
+          await boardStore.close();
+        } catch (err) {
+          logger.warn?.(`[dsh-call-session] Error during dispose flush: ${err?.message || err}`);
+        }
+      });
+    } catch {
+      // 旧版无 dispose 事件时忽略
+    }
   }
 
   // Read-only telemetry Web surface for the Canvas view. A webless profile
   // keeps the plugin tool-only instead of blocking boot.
-  installTelemetryWebSurface(ctx, { logger });
+  try {
+    installTelemetryWebSurface(ctx, { logger });
+  } catch (err) {
+    logger.warn?.(`[dsh-call-session] Telemetry web surface unavailable: ${err?.message || err}`);
+  }
 
-  if (config.enabled !== false && ctx.systemPrompt && typeof ctx.systemPrompt.add === 'function') {
-    ctx.systemPrompt.add('dsh-call-session:usage', () => usageSectionText(ctx, config), {
-      order: config.promptSectionOrder ?? 118
-    });
+  if (config.enabled !== false && ctx.systemPrompt) {
+    const usageSection = {
+      name: 'dsh-call-session:usage',
+      order: config.promptSectionOrder ?? 118,
+      text: () => usageSectionText(ctx, config)
+    };
+    if (typeof ctx.systemPrompt.section === 'function') {
+      // DSH 0.2.x / systemPrompt 服务的新接口
+      ctx.systemPrompt.section(usageSection);
+    } else if (typeof ctx.systemPrompt.add === 'function') {
+      ctx.systemPrompt.add(usageSection.name, usageSection.text, { order: usageSection.order });
+    }
   }
 
   if (config.enabled !== false && ctx.systemPrompt && typeof ctx.systemPrompt.context === 'function') {
@@ -351,9 +402,17 @@ export function apply(ctx, config = {}) {
     });
 
     ctx.on('agent/turn-stopping', guard.hookListener);
-    ctx.on('session/dispose', ({ session }) => guard.forgetSession(session?.id));
-    ctx.on('session/archive', (sessionId) => guard.forgetSession(sessionId));
-    ctx.on('session/remove', (sessionId) => guard.forgetSession(sessionId));
+    const forgetSessionEvent = (payload) => {
+      const sessionId = resolveEventSessionId(payload);
+      if (sessionId) guard.forgetSession(sessionId);
+    };
+    for (const name of SESSION_LIFECYCLE_EVENTS) {
+      try {
+        ctx.on(name, forgetSessionEvent);
+      } catch {
+        // 旧/新版本不认识的事件名直接跳过
+      }
+    }
 
     installRuntimeSelfCheck(ctx, callTelemetry, guard);
   }
