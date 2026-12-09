@@ -91,3 +91,28 @@ test('未注入的可选服务不会中止激活', async () => {
 
   assert.equal(tools.list().length, EXPECTED_TOOLS.length);
 });
+
+test('真实 Cordis 下激活：优先用 section 注册用法提示', async () => {
+  const app = new Context();
+  const record = { sections: [], adds: [] };
+  app.plugin({ name: 'test-agents', apply: (ctx) => { ctx.provide('agents', new AgentsService()); } });
+  app.plugin({ name: 'test-tools', inject: ['agents'], apply: (ctx) => { ctx.provide('tools', new ToolsService()); } });
+  app.plugin({
+    name: 'test-system-prompt',
+    apply: (ctx) => {
+      ctx.provide('systemPrompt', {
+        section(entry) { record.sections.push(entry); },
+        add(name, text, options) { record.adds.push({ name, text, options }); },
+        context() {}
+      });
+    }
+  });
+  app.plugin(plugin.default, {});
+
+  await new Promise((resolve) => setTimeout(resolve, 500));
+
+  assert.equal(record.sections.length, 1, '用法提示应通过 section 注册一次');
+  assert.equal(record.sections[0].name, 'dsh-call-session:usage');
+  assert.equal(typeof record.sections[0].text, 'function', 'section.text 必须是惰性函数');
+  assert.deepEqual(record.adds, [], '有 section 时不应回落到 add');
+});

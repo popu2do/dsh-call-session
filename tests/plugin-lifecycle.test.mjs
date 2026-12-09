@@ -45,6 +45,7 @@ function createMockCordisContext() {
   const commands = new Map();
   const promptSections = new Map();
   const eventHandlers = new Map();
+  const effectDisposers = [];
   const agentsList = [];
 
   return {
@@ -111,10 +112,24 @@ function createMockCordisContext() {
       }
       eventHandlers.get(event).push(handler);
     },
+    effect(fn) {
+      const disposer = fn();
+      if (typeof disposer === 'function') effectDisposers.push(disposer);
+      return () => {
+        const index = effectDisposers.indexOf(disposer);
+        if (index >= 0) effectDisposers.splice(index, 1);
+      };
+    },
     async emit(event, ...args) {
       const list = eventHandlers.get(event) || [];
       for (const handler of list) {
         await handler(...args);
+      }
+      // 模拟 cordis 4.x 的 scope 释放：effect 清理在 dispose 时执行。
+      if (event === 'dispose') {
+        for (const disposer of effectDisposers.splice(0)) {
+          await disposer();
+        }
       }
     },
     logger(name) {
