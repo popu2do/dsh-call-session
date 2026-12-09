@@ -287,8 +287,7 @@ export function apply(ctx, config = {}) {
     try { rootCtx.boardStore = boardStore; } catch {}
   }
 
-  // Session lifecycle cleanup: current hosts renamed these events, so both the
-  // current and the legacy names are attempted and the recognized one clears the ledger.
+  // 会话生命周期清理：新宿主重命名了这些事件，因此新旧名称都订阅，识别到哪一个就清哪一个。
   const SESSION_LIFECYCLE_EVENTS = [
     'session/disposed',
     'session/dispose',
@@ -322,13 +321,13 @@ export function apply(ctx, config = {}) {
       try {
         ctx.on(name, cleanupSessionEvent);
       } catch {
-        // Skip an event name this host does not recognize.
+        // 宿主不认识的事件名直接跳过。
       }
     }
   }
 
   if (typeof ctx.effect === 'function') {
-    // Cordis 4.2 dropped the 'dispose' event; own teardown through an effect cleanup.
+    // Cordis 4.2 移除了 'dispose' 事件，改用 effect 清理；peer 依赖 ^4.0.2 保证 effect 可用。
     ctx.effect(() => async () => {
       logger.debug?.('[dsh-call-session] Disposing plugin, flushing pending writes...');
       try {
@@ -338,20 +337,6 @@ export function apply(ctx, config = {}) {
         logger.warn?.(`[dsh-call-session] Error during dispose flush: ${err?.message || err}`);
       }
     });
-  } else if (typeof ctx.on === 'function') {
-    try {
-      ctx.on('dispose', async () => {
-        logger.debug?.('[dsh-call-session] Disposing plugin, flushing pending writes...');
-        try {
-          callTelemetry.clear();
-          await boardStore.close();
-        } catch (err) {
-          logger.warn?.(`[dsh-call-session] Error during dispose flush: ${err?.message || err}`);
-        }
-      });
-    } catch {
-      // Hosts without the legacy dispose event never reach this handler.
-    }
   }
 
   // Read-only telemetry Web surface for the Canvas view. A webless profile
@@ -369,7 +354,7 @@ export function apply(ctx, config = {}) {
       text: () => usageSectionText(ctx, config)
     };
     if (typeof ctx.systemPrompt.section === 'function') {
-      // Current systemPrompt section API; 'add' remains the legacy fallback.
+      // 新版 systemPrompt section API；'add' 作为旧版回退保留。
       ctx.systemPrompt.section(usageSection);
     } else if (typeof ctx.systemPrompt.add === 'function') {
       ctx.systemPrompt.add(usageSection.name, usageSection.text, { order: usageSection.order });
@@ -409,7 +394,7 @@ export function apply(ctx, config = {}) {
       try {
         ctx.on(name, forgetSessionEvent);
       } catch {
-        // Skip an event name this host does not recognize.
+        // 宿主不认识的事件名直接跳过。
       }
     }
 
