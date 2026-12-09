@@ -287,9 +287,8 @@ export function apply(ctx, config = {}) {
     try { rootCtx.boardStore = boardStore; } catch {}
   }
 
-  // 会话生命周期清理：新版 DSH 把 session/archive、session/remove、
-  // session/dispose 换成了 session/disposed、workspace/session-archived 与
-  // api-session/removed；这里新旧事件名都尝试订阅，认识哪个就用哪个清理账本。
+  // Session lifecycle cleanup: current hosts renamed these events, so both the
+  // current and the legacy names are attempted and the recognized one clears the ledger.
   const SESSION_LIFECYCLE_EVENTS = [
     'session/disposed',
     'session/dispose',
@@ -323,13 +322,13 @@ export function apply(ctx, config = {}) {
       try {
         ctx.on(name, cleanupSessionEvent);
       } catch {
-        // 旧/新版本不认识的事件名直接跳过
+        // Skip an event name this host does not recognize.
       }
     }
   }
 
   if (typeof ctx.effect === 'function') {
-    // Cordis 4.2 起不再有 'dispose' 事件，用 effect 的清理函数代替。
+    // Cordis 4.2 dropped the 'dispose' event; own teardown through an effect cleanup.
     ctx.effect(() => async () => {
       logger.debug?.('[dsh-call-session] Disposing plugin, flushing pending writes...');
       try {
@@ -351,7 +350,7 @@ export function apply(ctx, config = {}) {
         }
       });
     } catch {
-      // 旧版无 dispose 事件时忽略
+      // Hosts without the legacy dispose event never reach this handler.
     }
   }
 
@@ -370,7 +369,7 @@ export function apply(ctx, config = {}) {
       text: () => usageSectionText(ctx, config)
     };
     if (typeof ctx.systemPrompt.section === 'function') {
-      // DSH 0.2.x / systemPrompt 服务的新接口
+      // Current systemPrompt section API; 'add' remains the legacy fallback.
       ctx.systemPrompt.section(usageSection);
     } else if (typeof ctx.systemPrompt.add === 'function') {
       ctx.systemPrompt.add(usageSection.name, usageSection.text, { order: usageSection.order });
@@ -410,7 +409,7 @@ export function apply(ctx, config = {}) {
       try {
         ctx.on(name, forgetSessionEvent);
       } catch {
-        // 旧/新版本不认识的事件名直接跳过
+        // Skip an event name this host does not recognize.
       }
     }
 
