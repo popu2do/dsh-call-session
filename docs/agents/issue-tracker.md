@@ -1,27 +1,38 @@
-# Issue Tracker: GitHub
+# Issue Tracker: Local Markdown
 
-Issues and specs live in GitHub Issues. Run `gh` inside the repository clone so it resolves the remote automatically.
+Engineering work for this repository — specs, implementation tickets, and wayfinding maps — lives as markdown files under `.scratch/`, which `.gitignore` already excludes from version control. GitHub Issues is not a work tracker here: it is the inbound channel for reports from people using the plugin, and no agent publishes tickets, slices, or specs there.
 
-## Operations
+## Conventions
 
-- **Create**: `gh issue create --title "..." --body "..."` (use a heredoc for multi-line bodies).
-- **Read**: `gh issue view <number> --comments`.
-- **List**: `gh issue list --state open --json number,title,body,labels,comments` with `--label` filters.
-- **Comment**: `gh issue comment <number> --body "..."`.
-- **Label**: `gh issue edit <number> --add-label "..." --remove-label "..."`.
-- **Close**: `gh issue close <number> --comment "..."`.
+- One feature per directory: `.scratch/<feature-slug>/`
+- The spec is `.scratch/<feature-slug>/spec.md`
+- Implementation tickets are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
+- Triage state is a `Status:` line near the top of each ticket file, using the role strings in `triage-labels.md`
+- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- Blocking is a `Blocked by: NN, NN` line near the top; a ticket is unblocked once every file it lists is `Status: resolved`
+
+## When a skill says "publish to the issue tracker"
+
+Create a file under `.scratch/<feature-slug>/issues/`, creating the directory if needed. No agent runs `gh issue create` for engineering work.
+
+## When a skill says "fetch the relevant ticket"
+
+Read the file at the referenced path. The user will normally pass the path or the ticket number directly.
 
 ## Triage Surface
 
-- **PRs as a request surface: no.** Triage operates exclusively on GitHub Issues; external pull requests implement existing triaged issues.
+- **Local files are the triage queue.** The canonical roles apply to `.scratch/**/issues/*.md` exactly as tracker issues.
+- **GitHub Issues is inbound only.** Plugin users report bugs and feature requests through `.github/ISSUE_TEMPLATE/`; read them with `gh issue view` / `gh issue list`, answer and close them on GitHub, and when the work is ours to do, record it as a local ticket under `.scratch/`. An external report is never re-filed as an engineering ticket on GitHub.
+- **PRs as a request surface: no.** External pull requests implement existing work; they are not a triage input.
+- **Already implemented**: answer with the code location, then close the report on GitHub. Do not keep it open, and do not delete it.
 
 ## Wayfinding Operations
 
-Used by `/wayfinder`. The **map** is a single issue with **child** issues as decision tickets.
+Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
 
-- **Map**: Issue labelled `wayfinder:map`, holding Destination, Notes, Decisions so far, Not yet specified, and Out of scope.
-- **Child ticket**: Sub-issue linked to the map (or listed in the map task list with `Part of #<map>` in the child body), labelled `wayfinder:<type>` (`research`, `prototype`, `grilling`, `task`).
-- **Blocking**: Native GitHub issue dependencies via `gh api --method POST repos/<owner>/<repo>/issues/<child>/dependencies/blocked_by -F issue_id=<blocker-db-id>` (numeric database id from `gh api repos/<owner>/<repo>/issues/<n> --jq .id`), or `Blocked by: #<n>` at the top of the child body.
-- **Frontier query**: Open child issues of the map with zero open blockers and no assignee, in map order.
-- **Claim**: `gh issue edit <n> --add-assignee @me`.
-- **Resolve**: Post the answer with `gh issue comment <n> --body "<answer>"`, close with `gh issue close <n>`, and append a one-line gist with link to the map's `Decisions so far` section.
+- **Map**: `.scratch/<effort>/map.md`, holding Destination, Notes, Decisions so far, Not yet specified, and Out of scope.
+- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
+- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
+- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
+- **Claim**: set `Status: claimed` and save before any work.
+- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
