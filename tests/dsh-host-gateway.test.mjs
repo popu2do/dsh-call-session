@@ -359,6 +359,61 @@ test('Preset & Setup - 支持组合自定义 setup 扩展', async () => {
   assert.deepEqual(steps, ['host-setup', 'custom-setup']);
 });
 
+test('Preset & Setup - agentPresets.mount 失败时向上抛出并记录 warn', async () => {
+  const warnings = [];
+  const logger = {
+    debug() {},
+    info() {},
+    warn: message => warnings.push(message),
+    error() {}
+  };
+  const ctx = {
+    agentPresets: {
+      resolve: async presetId => ({ id: `resolved-${presetId}` }),
+      mount: async () => {
+        throw new Error('mount boom');
+      }
+    },
+    sessionController: {
+      agents: {
+        installSelection() {}
+      }
+    }
+  };
+  const gateway = new DshHostGateway(ctx);
+
+  const res = await gateway.resolvePresetSetup({ args: { preset: 'broken' }, logger });
+  await assert.rejects(() => res.setup({}), /mount boom/);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /agentPresets\.mount failed: mount boom/);
+});
+
+test('Preset & Setup - agentPresets.composeFrom 失败时向上抛出并记录 warn', async () => {
+  const warnings = [];
+  const logger = {
+    debug() {},
+    info() {},
+    warn: message => warnings.push(message),
+    error() {}
+  };
+  const callerAgent = createMockAgent();
+  callerAgent.ctx = {};
+  const ctx = {
+    agentPresets: {
+      resolve: async presetId => ({ id: `resolved-${presetId}` }),
+      composeFrom: () => {
+        throw new Error('compose boom');
+      }
+    }
+  };
+  const gateway = new DshHostGateway(ctx);
+
+  const res = await gateway.resolvePresetSetup({ args: { preset: 'broken' }, callerAgent, logger });
+  await assert.rejects(() => res.setup({}), /compose boom/);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /agentPresets\.composeFrom failed: compose boom/);
+});
+
 // -----------------------------------------------------------------------------
 // 4. 根智能体创建 (createRootAgent) - 冻结安全与元数据隔离
 // -----------------------------------------------------------------------------

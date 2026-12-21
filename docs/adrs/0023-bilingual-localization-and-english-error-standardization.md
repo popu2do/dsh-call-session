@@ -81,6 +81,7 @@ Accepted as the definitive localization architecture for `dsh-call-session`.
 - `[WorkspaceNotRegistered]`: The requested workspace is not registered on the host, so a session may not be created there (ADR-0003 §4.1.5).
 - `[WorkspaceRegistryUnavailable]`: The host exposes no workspace registry, so cross-workspace creation cannot be validated and fails closed.
 - `[TargetNotFound]`: Target session ID or prefix cannot be matched or resolved.
+- `[ResumeFailed]`: The host could not resume the target session into a fully equipped Agent.
 - `[SelfCallForbidden]`: Attempting to execute a unicast call targeting the caller session.
 - `[AmbiguousPrefix]`: Session prefix matches multiple live sessions.
 - `[WildcardForbidden]`: Attempting wildcard dispatch in unicast calls.
