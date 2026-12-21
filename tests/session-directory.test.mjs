@@ -393,6 +393,34 @@ test('SessionDirectory: 宿主报告会话不存在时不回退裸 resume', asyn
   assert.equal(rawResumeCalled, false);
 });
 
+test('SessionDirectory: 已归档冷会话不会触发宿主冷恢复', async () => {
+  const canonicalId = 'session-7b3391ba-df1b-4b9d-9d5e-3f2c1a6b8d40';
+  const caller = createMockAgent({ id: 'session-caller-11112222', cwd: '/repo' });
+  let controllerCalled = false;
+  let rawResumeCalled = false;
+
+  const ctx = createMockCordis([caller], [canonicalId]);
+  ctx.agents.get = () => null;
+  ctx.agents.resume = async () => {
+    rawResumeCalled = true;
+    return { agent: createMockAgent({ id: canonicalId, cwd: '/repo' }) };
+  };
+  ctx.sessionController = {
+    resolveAgent: async () => {
+      controllerCalled = true;
+      return { agent: createMockAgent({ id: canonicalId, cwd: '/repo' }) };
+    }
+  };
+
+  const dir = new SessionDirectory(ctx);
+  await assert.rejects(
+    () => dir.resolveTarget(canonicalId, { callerSessionId: caller.id }),
+    /\[TargetNotFound\]/
+  );
+  assert.equal(controllerCalled, false, '归档目标不得触发 sessionController.resolveAgent');
+  assert.equal(rawResumeCalled, false, '归档目标不得触发裸 agents.resume');
+});
+
 test('SessionDirectory: 冷恢复继承调用方的有效模型', async () => {
   const canonicalId = 'session-7b3391ba-df1b-4b9d';
   const caller = createMockAgent({
