@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Host compatibility release restoring activation on Cordis 4.2 compositions (DeepSeek Harness 0.2.3-alpha.4) while keeping Cordis 4.0 hosts working: the root context resolves through a version-tolerant seam, prompt sections register through the current `section` API with an `add` fallback, and session lifecycle subscriptions tolerate the renamed event set (ADR-0043).
 
 ### Fixed
+- **Harness 0.3.0 Compatibility**: widened the declared DeepSeek Harness range to `<0.4.0-0` and replaced the legacy boolean `isConcurrencySafe` tool flag with the required predicate, so tool registration and concurrency classification work on DeepSeek Harness 0.3.0-rc.4.
 - **Root Context Resolution**: `ctx.root` was removed in Cordis 4.2 in favor of `ctx[Symbol.for('cordis.root')]`; the removed read aborted activation with `cannot get property "root" without inject`, leaving zero tools registered. Root reads now go through `resolveRootContext` in `lib/workspace.mjs`.
 - **Prompt Section Registration**: `systemPrompt.add` was replaced by `systemPrompt.section`; the usage section that documents the cross-session tool contract is injected again on the current host.
 - **Session Lifecycle Events**: the renamed host events `session/disposed`, `workspace/session-archived`, and `api-session/removed` are subscribed alongside the legacy names, and plugin teardown moved from the removed `dispose` event to a Cordis effect cleanup.
