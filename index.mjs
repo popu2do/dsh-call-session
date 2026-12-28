@@ -19,6 +19,7 @@ import {
   getReservedTopicErrorMessage
 } from './lib/board-store.mjs';
 import { BoardToolsAdapter } from './lib/board-tools-adapter.mjs';
+import { AnomalyCompensation } from './lib/anomaly-compensation.mjs';
 import {
   createTurnStoppingGuard,
   resolveAgentSessionId,
@@ -271,6 +272,7 @@ export function apply(ctx, config = {}) {
   });
 
   const callTelemetry = new CallTelemetryRingBuffer(config.telemetryCapacity ?? 200);
+  const anomalyComp = new AnomalyCompensation(callTelemetry, logger, { ctx, config, boardStore });
   if (typeof ctx.provide === 'function') {
     ctx.provide('callTelemetry', callTelemetry);
     ctx.provide('boardStore', boardStore);
@@ -388,7 +390,9 @@ export function apply(ctx, config = {}) {
     ctx.on('agent/turn-stopping', guard.hookListener);
     const forgetSessionEvent = (payload) => {
       const sessionId = resolveEventSessionId(payload);
-      if (sessionId) guard.forgetSession(sessionId);
+      if (!sessionId) return;
+      guard.forgetSession(sessionId);
+      anomalyComp.forgetSession(sessionId);
     };
     for (const name of SESSION_LIFECYCLE_EVENTS) {
       try {
@@ -397,6 +401,14 @@ export function apply(ctx, config = {}) {
         // 宿主不认识的事件名直接跳过。
       }
     }
+    // Compensation runs only on the error branch; user aborts go through
+    // turn/end aborted. Use the error from the payload because agent.lastError
+    // may not be assigned yet.
+    ctx.on('agent/error', ({ agent, error }) => {
+      const sessionId = resolveAgentSessionId(agent);
+      if (!sessionId) return;
+      anomalyComp.finalizeLedger(sessionId, error, agent);
+    });
 
     installRuntimeSelfCheck(ctx, callTelemetry, guard);
   }

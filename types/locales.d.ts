@@ -25,6 +25,14 @@ export interface LocaleMessages {
   sessionCallFailure: (error?: string) => string;
   sessionCreateSuccess: (sessionId: string, title: string, status: string, generation: number) => string;
   sessionCreateFailure: (error?: string) => string;
+  anomalyTerminationNotice: (params: {
+    targetSessionId: string;
+    targetTitle: string;
+    callTypes: string[];
+    category: string;
+    code: string;
+    message: string;
+  }) => string;
   sessionQueryEmpty: (counts: SessionQueryCounts) => string;
   sessionQueryOverview: (rows: any[], counts: SessionQueryCounts) => string;
 }

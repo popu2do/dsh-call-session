@@ -72,6 +72,7 @@ export declare class SessionDirectory {
   ): Promise<TargetResolutionResult>;
 }
 
+export declare function canonicalSessionId(id: string): string;
 export declare function computeSessionShortId(rawId?: string): string;
 export declare function isHumanReadableTitle(title?: string | null): boolean;
 export declare function resolveCanvasSessionDisplayTitle(rawTitle?: string, agent?: any, shortId?: string): string;
