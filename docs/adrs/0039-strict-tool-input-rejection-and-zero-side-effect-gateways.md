@@ -95,7 +95,7 @@ Upon detecting any undeclared key, the tool throws an `Error` formatted as:
 
 A tool that declares no keys renders the declared list as the literal `none`, so the sentence never ends in an empty slot the caller has to interpret.
 
-The rejection also names the tool's declared keys, so the caller corrects its invocation in one attempt: the allowed set is compiled into a `Set` at assembly, and a rejection that names only the offending keys forces another guess. ADR-0043 owns that clause.
+The rejection also names the tool's declared keys, so the caller corrects its invocation in one attempt: the allowed set is compiled into a `Set` at assembly, and a rejection that names only the offending keys forces another guess. ADR-0045 owns that clause.
 
 ---
 
@@ -108,7 +108,7 @@ The rejection also names the tool's declared keys, so the caller corrects its in
 
 ### 5.2 Negative Consequences - Tradeoffs & Mitigations
 - **Tradeoff 1**: Callers passing legacy extraneous fields that were previously ignored will receive `[InvalidParameter]` errors.
-  - *Mitigation*: The declared contract must be visible to the caller before rejection. ADR-0043 requires every input schema to render as a structured type in the host SDK and every rejection to name the declared keys; rejection alone is not a mitigation for an unreadable contract.
+  - *Mitigation*: The declared contract must be visible to the caller before rejection. ADR-0045 requires every input schema to render as a structured type in the host SDK and every rejection to name the declared keys; rejection alone is not a mitigation for an unreadable contract.
 - **Tradeoff 2**: Tool assembly wraps `execute` with a lightweight check.
   - *Mitigation*: The allowed keys are pre-compiled into a `Set` at assembly time for O(1) membership lookups.
 
@@ -142,7 +142,7 @@ The rejection also names the tool's declared keys, so the caller corrects its in
   - Related to: ADR-0023: Bilingual Localization Architecture and Standardized English Error Protocol
   - Related to: ADR-0025: Peer Session Creation Host Gateway, Safeguard Lease, and Bootstrap Decoupling
   - Related to: ADR-0036: Target Acceptance Causal Verification, Graceful Fallback Safeguards, and Structured Error Contracts
-  - Related to: ADR-0043: Host-Visible Input Schema Contract, Single-Source Validation, and Actionable Rejection
+  - Related to: ADR-0045: Host-Visible Input Schema Contract, Single-Source Validation, and Actionable Rejection
 - **Implementation Artifacts**:
   - Primary source: `lib/tools-registry.mjs`
   - Localization sources: `lib/locales/en.mjs`, `lib/locales/zh.mjs`

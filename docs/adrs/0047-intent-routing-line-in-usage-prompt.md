@@ -1,4 +1,4 @@
-# ADR-0045: Intent Routing Line in the Usage Prompt
+# ADR-0047: Intent Routing Line in the Usage Prompt
 
 - **Status**: Accepted
 - **Date**: 2026-11-12
@@ -77,7 +77,7 @@ usageSectionText(locale)          prompt section order
   │     report ────── task_report
   │     review ────── dispatch
   ├── tool choice       session_create / subagent，未改
-  └── naming            ADR-0044
+  └── naming            ADR-0046
 ```
 
 段落标题的措辞不在约束范围内，测试只认段落结构：分工段落必须以冒号收尾并同时点出 `session_create` 与 `subagent`，标题怎么写随文案调整。

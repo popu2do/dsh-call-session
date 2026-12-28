@@ -14,7 +14,7 @@ import { getCatalog, SUPPORTED_LOCALES } from '../lib/locales/index.mjs';
 /**
  * ADR-0016 定了「入参 snake_case、出参 camelCase」，但这句话此前只写在 ADR 里：
  * 工具的 description、系统提示词、[InvalidParameter] 报错三处可见面都没说，
- * 模型只能照抄上一步的出参字段去写输入。本组用例把三处同时钉住（ADR-0044）。
+ * 模型只能照抄上一步的出参字段去写输入。本组用例把三处同时钉住（ADR-0046）。
  */
 
 test('naming contract: every native tool restates the convention in its own description', () => {
@@ -63,7 +63,7 @@ test('naming contract: both locales state one rule in their own words, examples 
     assert.deepEqual(
       Object.keys(contract).sort(),
       ['differs', 'inbound', 'note', 'output', 'rejection'],
-      locale + ': 契约字段与 ADR-0044 4.1 一致'
+      locale + ': 契约字段与 ADR-0046 4.1 一致'
     );
     for (const key of ['inbound', 'output', 'differs']) {
       assert.equal(typeof contract[key], 'string', locale + '.' + key + ' 必须是句子');
@@ -83,7 +83,7 @@ test('naming contract: both locales state one rule in their own words, examples 
   }
 });
 
-test('naming contract: the rejection sentence keeps its ADR-0043 shape and appends the correction', async () => {
+test('naming contract: the rejection sentence keeps its ADR-0045 shape and appends the correction', async () => {
   const tools = buildToolDefinitions({}, {}, {
     agents: { get() { return null; }, list() { return []; }, create() { return { id: 'created-peer', options: {} }; } },
     workspaces: { getWorkspaces() { return [{ id: 'proj-main', path: '/workspace/proj-main' }]; } }

@@ -17,7 +17,7 @@ import fs from 'node:fs/promises';
  *
  * 解析顺序：DSH_HOST_PTC_ENTRY 显式覆盖 -> 本项目依赖的宿主包 -> 从宿主本体安装目录推导出的渲染器。
  * 渲染器随宿主分发，package.json 不把宿主列为依赖（插件由宿主加载，反向依赖会与宿主版本互锁），
- * 因此宿主缺席的机器上该组用例跳过而非失败（ADR-0043 §6.1），跳过原因写进测试报告。
+ * 因此宿主缺席的机器上该组用例跳过而非失败（ADR-0045 §6.1），跳过原因写进测试报告。
  * 文件末尾的覆盖用例把跳过原因写进测试报告，避免换环境后整组静默变绿。
  */
 const HOST_ENTRY = '@deepseek-ai/dsh-tool-executor-ptc/lib/index.js';
@@ -89,7 +89,7 @@ const hostJsonSchemaToTs = hostLoad.fn;
 // 但只要渲染器在，断言就必须通过（CI 里由 devDependencies 提供）。
 const HOST_RENDERER_MISSING = 'host DSH jsonSchemaToTs unavailable: ' + hostLoad.failures.join('; ');
 
-test('SDK surface: the rendering assertion catches the failure class it was written for (ADR-0043, #49)', async (t) => {
+test('SDK surface: the rendering assertion catches the failure class it was written for (ADR-0045, #49)', async (t) => {
   if (!hostLoad.fn) {
     t.skip(HOST_RENDERER_MISSING);
     return;
@@ -114,7 +114,7 @@ test('SDK surface: the rendering assertion catches the failure class it was writ
   assert.notEqual(hostLoad.fn(supported, 1).trim(), 'unknown');
 });
 
-test('SDK surface: every native tool input schema renders as a structured type in the host SDK (ADR-0043)', async (t) => {
+test('SDK surface: every native tool input schema renders as a structured type in the host SDK (ADR-0045)', async (t) => {
   if (!hostJsonSchemaToTs) {
     t.skip(HOST_RENDERER_MISSING);
     return;
@@ -133,7 +133,7 @@ test('SDK surface: every native tool input schema renders as a structured type i
   );
 });
 
-test('session_call/target_session_id: identifier bounds are enforced at runtime, matching the declared 8-128 range (ADR-0043)', async () => {
+test('session_call/target_session_id: identifier bounds are enforced at runtime, matching the declared 8-128 range (ADR-0045)', async () => {
   const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
   const callTool = tools.find(t => t.name === 'session_call');
   const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
@@ -151,7 +151,7 @@ test('session_call/target_session_id: identifier bounds are enforced at runtime,
 });
 // wait_ms 不拒绝越界值：ADR-0031 的分类等待契约把越界输入钳位成 [0, 5000] 内的握手预算，
 // 该钳位对调用方不可见（少等一会儿不会误判交付结果），因此这里只锁定“钳位后仍正常交付”。
-test('session_call/wait_ms: out-of-range and non-finite budgets clamp instead of rejecting (ADR-0031, ADR-0043)', async () => {
+test('session_call/wait_ms: out-of-range and non-finite budgets clamp instead of rejecting (ADR-0031, ADR-0045)', async () => {
   const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
   const callTool = tools.find(t => t.name === 'session_call');
   const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
@@ -168,7 +168,7 @@ test('session_call/wait_ms: out-of-range and non-finite budgets clamp instead of
     );
   }
 });
-test('session_create/wait_ms: out-of-range and non-finite budgets clamp instead of rejecting (ADR-0031, ADR-0043)', async () => {
+test('session_create/wait_ms: out-of-range and non-finite budgets clamp instead of rejecting (ADR-0031, ADR-0045)', async () => {
   const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
   const createTool = tools.find(t => t.name === 'session_create');
   const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
@@ -210,7 +210,7 @@ const RESTATED_BOUNDS = {
   session_query: { limit: [String(CLAMP_BOUNDS.MAX_LIST_LIMIT), String(CLAMP_BOUNDS.DEFAULT_SESSION_QUERY_LIMIT)] }
 };
 
-test('parameter descriptions: every bound moved out of the schema is restated for the caller (ADR-0043 5.2)', () => {
+test('parameter descriptions: every bound moved out of the schema is restated for the caller (ADR-0045 5.2)', () => {
   // 两个语种都要查：描述是模型读到的唯一约束来源，只保证一种语言的文案等于只保证一条路。
   // 右值是该字段在描述里必须出现的数字，逐条对齐 lib/board-bounds.mjs 与 PEER_SESSION_CONSTANTS；
   // 改常量而忘记改文案时，这里先红。
@@ -274,7 +274,7 @@ test('undeclared arguments: the rejection names the offending keys and every dec
     message.startsWith('[InvalidParameter] session_call: undeclared parameter(s): targetSessionId, callType. Declared parameters: '),
     'rejection must name the offending keys first: ' + message
   );
-  // 声明键清单是到命名纠偏句为止的一段句子（ADR-0044）；清单自己的句号仍留在段内，这里统一去掉再比对
+  // 声明键清单是到命名纠偏句为止的一段句子（ADR-0046）；清单自己的句号仍留在段内，这里统一去掉再比对
   const declaredPart = message
     .slice(
       message.indexOf('Declared parameters: ') + 'Declared parameters: '.length,
@@ -378,7 +378,7 @@ test('undeclared arguments: the six shipped tools accept an empty argument objec
   );
 });
 
-test('board_post/ttl and board_list/limit: clamp bounds stay single-sourced and clamp instead of rejecting (ADR-0043 4.1)', async () => {
+test('board_post/ttl and board_list/limit: clamp bounds stay single-sourced and clamp instead of rejecting (ADR-0045 4.1)', async () => {
   const bounds = await import('../lib/board-bounds.mjs');
   const store = await import('../lib/board-store.mjs');
   const { CLAMP_BOUNDS } = bounds;
@@ -401,7 +401,7 @@ test('board_post/ttl and board_list/limit: clamp bounds stay single-sourced and 
   assert.ok(Array.isArray(limited.posts ?? limited.items ?? limited), 'list must still return a result for an out-of-range limit');
 });
 
-test('board_post/ttl: out-of-range values clamp into the valid window instead of rejecting (ADR-0043 4.1)', async () => {
+test('board_post/ttl: out-of-range values clamp into the valid window instead of rejecting (ADR-0045 4.1)', async () => {
   // 钳位值只能从返回值读出来：到期时间减去创建时间即生效的 TTL。
   // 0 与负数落到默认值，超上限落到上限——三条都是「不报错但也不照收」的语义。
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-board-ttl-'));
@@ -433,7 +433,7 @@ test('board_post/ttl: out-of-range values clamp into the valid window instead of
   }
 });
 
-test('session_create/title and initial_message: text caps are rejected at runtime, matching the declared caps (ADR-0043, #50)', async () => {
+test('session_create/title and initial_message: text caps are rejected at runtime, matching the declared caps (ADR-0045, #50)', async () => {
   const tools = buildToolDefinitions({}, {}, createMockWorkspaceContext());
   const createTool = tools.find(t => t.name === 'session_create');
   const exec = { agent: createMockAgent('agent-caller', { title: 'Caller', cwd: '/workspace/proj-main' }) };
@@ -467,7 +467,7 @@ test('session_create/title and initial_message: text caps are rejected at runtim
     );
   }
 });
-test('board_post: topic, content, and tag bounds are enforced at runtime, matching the declared caps (ADR-0043, #51)', async () => {
+test('board_post: topic, content, and tag bounds are enforced at runtime, matching the declared caps (ADR-0045, #51)', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'dsh-board-caps-'));
   const store = new BoardStore({ storagePath: path.join(tmpDir, 'board.json'), debounceMs: 0 });
   const tools = buildToolDefinitions({}, { boardStore: store }, createMockWorkspaceContext());
@@ -505,7 +505,7 @@ test('board_post: topic, content, and tag bounds are enforced at runtime, matchi
 });
 
 test('SDK surface: a hostless machine reports skips with the reason, and a host-backed machine executes the assertions', (t) => {
-  // ADR-0043 §6.1：解析不到渲染器时整组跳过而不是静默变绿。本条因此只做两件事——
+  // ADR-0045 §6.1：解析不到渲染器时整组跳过而不是静默变绿。本条因此只做两件事——
   // 宿主在位时确认本文件的渲染断言确实跑过（不是空跑）；宿主缺席时把跳过原因留在测试报告里。
   if (hostLoad.fn) {
     assert.equal(typeof hostLoad.fn, 'function');

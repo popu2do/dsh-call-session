@@ -5,7 +5,7 @@ ADR Writing Guidelines (writing-for-agents):
 3. Keep prose dense, factual, and scannable without parenthetical annotations.
 4. If writing in Chinese, ensure all subheadings are <= 4 characters.
 -->
-# ADR-0043: Host-Visible Input Schema Contract, Single-Source Validation, and Actionable Rejection
+# ADR-0045: Host-Visible Input Schema Contract, Single-Source Validation, and Actionable Rejection
 
 - **Status**: Accepted
 - **Date**: 2026-11-11

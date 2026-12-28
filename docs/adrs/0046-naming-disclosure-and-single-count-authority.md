@@ -5,7 +5,7 @@ ADR Writing Guidelines (writing-for-agents):
 3. Keep prose dense, factual, and scannable without parenthetical annotations.
 4. If writing in Chinese, ensure all subheadings are <= 4 characters.
 -->
-# ADR-0044: Naming Convention Disclosure and a Single Session Count Authority
+# ADR-0046: Naming Convention Disclosure and a Single Session Count Authority
 
 - **Status**: Accepted
 - **Date**: 2026-11-11
@@ -19,9 +19,9 @@ ADR Writing Guidelines (writing-for-agents):
 
 ### 1.1 Background & Problem Context
 
-ADR-0016 fixed the naming rules on 2026-09-11: inputs are snake_case, outputs are camelCase, no alias exists, and the session identifier root is `session_id` inbound against `sessionId` outbound. ADR-0043 then made every input schema render as a structured type in the host SDK, so a caller can read both ends of the contract. Both decisions were correct and both were implemented. The defect ADR-0044 addresses is narrower: the convention itself was never stated in any surface the model reads.
+ADR-0016 fixed the naming rules on 2026-09-11: inputs are snake_case, outputs are camelCase, no alias exists, and the session identifier root is `session_id` inbound against `sessionId` outbound. ADR-0045 then made every input schema render as a structured type in the host SDK, so a caller can read both ends of the contract. Both decisions were correct and both were implemented. The defect ADR-0046 addresses is narrower: the convention itself was never stated in any surface the model reads.
 
-Three surfaces were silent. Tool `description` fields described behavior only. The usage section injected into the system prompt described routing and call semantics only. The `[InvalidParameter]` rejection named the offending keys and the declared keys (ADR-0039 4.3, ADR-0043 4.3) but said nothing about why `targetSessionId` was not among them. A caller that lifted `targetSessionId` and `callType` from a `session_query` or `session_call` output reached a rejection that listed `target_session_id` and `call_type` side by side with no statement that the two lists describe the same entities at two ends. The correction was one mechanical substitution away, and the model had no way to know it.
+Three surfaces were silent. Tool `description` fields described behavior only. The usage section injected into the system prompt described routing and call semantics only. The `[InvalidParameter]` rejection named the offending keys and the declared keys (ADR-0039 4.3, ADR-0045 4.3) but said nothing about why `targetSessionId` was not among them. A caller that lifted `targetSessionId` and `callType` from a `session_query` or `session_call` output reached a rejection that listed `target_session_id` and `call_type` side by side with no statement that the two lists describe the same entities at two ends. The correction was one mechanical substitution away, and the model had no way to know it.
 
 The same range of work exposed a second, unrelated defect in the same tool. `session_query` returned `count` and `totalCount` carrying the same value, both required by ADR-0016 §契约. Two names for one number is two authorities for one fact: a caller had to decide which to read, the renderer read only `totalCount`, and the type declarations carried both. ADR-0016 listed both because `count` was meant to report the rows actually returned after `limit` while `totalCount` reported the whole match set; the implementation never had a second number to report, so the pair degenerated into a duplicate.
 
@@ -68,7 +68,7 @@ The second defect is resolved by deletion. `session_query` keeps `totalCount` an
 
 - **Invariant 1** — The naming convention has one textual source. Tool descriptions, usage prompts, and rejections all read it from `lib/locales/naming.mjs`; no surface restates it by hand.
 - **Invariant 2** — Every native tool description ends with the convention note, in both locales, exactly once.
-- **Invariant 3** — Every undeclared-key rejection keeps the ADR-0043 4.3 sentence shape and appends a naming correction as the final sentence. The correction names the snake_case input when the rejected key differs from it.
+- **Invariant 3** — Every undeclared-key rejection keeps the ADR-0045 4.3 sentence shape and appends a naming correction as the final sentence. The correction names the snake_case input when the rejected key differs from it.
 - **Invariant 4** — The correction is advisory text. No execution path maps an output-style key onto an input key, and no alias exists.
 - **Invariant 5** — `session_query` exposes one session count, `totalCount`. No code path returns `count`, and no schema declares it.
 - **Invariant 6** — The `board_list` `count` and the workspace inspection `count` are unrelated outputs and keep their names; the removal is scoped to `session_query`.
@@ -122,7 +122,7 @@ session_call  入参:   { target_session_id, call_type, message, context_post_id
 
 ### 6.1 Automated Verification Suite
 
-`tests/naming-contract.test.mjs` asserts that all six descriptions carry the note once in both locales, that the usage prompts embed the same sentence, that a rejected output-style key is corrected by name while a snake_case key is not, that the rejection keeps its ADR-0043 shape, and that `session_query` declares `totalCount` without `count`.
+`tests/naming-contract.test.mjs` asserts that all six descriptions carry the note once in both locales, that the usage prompts embed the same sentence, that a rejected output-style key is corrected by name while a snake_case key is not, that the rejection keeps its ADR-0045 shape, and that `session_query` declares `totalCount` without `count`.
 
 ### 6.2 Code Review & Maintenance Checklist
 
@@ -136,6 +136,6 @@ session_call  入参:   { target_session_id, call_type, message, context_post_id
 
 - **ADR-0016** — the naming rules this decision discloses.
 - **ADR-0039** — strict rejection of undeclared arguments; the surface the correction is appended to.
-- **ADR-0043** — host-visible input schemas; made the input names readable, which the correction now explains.
+- **ADR-0045** — host-visible input schemas; made the input names readable, which the correction now explains.
 - **ADR-0005** — English camelCase output metadata; `totalCount` is the name it lists.
 - Code: `lib/locales/naming.mjs`, `lib/tools-registry.mjs`, `lib/locales/zh.mjs`, `lib/locales/en.mjs`, `lib/session-directory.mjs`, `types/session-query.d.ts`.
