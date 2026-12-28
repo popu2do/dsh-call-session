@@ -74,15 +74,15 @@ test('清单声明顶层 engines.dsh', () => {
 });
 
 test('engines.dsh 覆盖 README 声明的受支持区间', () => {
-  assert.equal(manifest.engines.dsh, '>=0.2.0-rc.2 <0.3.0-0');
+  assert.equal(manifest.engines.dsh, '>=0.2.0-rc.2 <0.4.0-0');
 });
 
-test('兼容判定：0.2.x 全部通过，0.1.x 与 0.3.0 起被拒', () => {
-  for (const runtime of ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.2']) {
+test('兼容判定：0.2.x 与 0.3.x 通过，0.1.x 与 0.4.0 起被拒', () => {
+  for (const runtime of ['0.2.0-rc.2', '0.2.1-rc.2', '0.2.2', '0.3.0-rc.4', '0.3.0', '0.3.1']) {
     assert.deepEqual(unmetRequirements(manifest, runtime), {}, runtime + ' 应判定兼容');
   }
-  for (const runtime of ['0.1.5-rc.2', '0.3.0-rc.1', '0.3.0']) {
-    assert.deepEqual(unmetRequirements(manifest, runtime), { 'engines.dsh': '>=0.2.0-rc.2 <0.3.0-0' }, runtime + ' 应被拒');
+  for (const runtime of ['0.1.5-rc.2', '0.4.0-rc.1', '0.4.0']) {
+    assert.deepEqual(unmetRequirements(manifest, runtime), { 'engines.dsh': '>=0.2.0-rc.2 <0.4.0-0' }, runtime + ' 应被拒');
   }
 });
 

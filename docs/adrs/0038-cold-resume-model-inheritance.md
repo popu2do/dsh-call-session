@@ -7,7 +7,7 @@ ADR Writing Guidelines (writing-for-agents):
 -->
 # ADR-0038: Cold Resume Model Inheritance and Prompt Assembly Survivability
 
-- **Status**: Accepted
+- **Status**: Accepted - Preset setup and host-resume delegation amended by ADR-0044
 - **Date**: 2026-10-29
 - **Deciders**: Architect, Engineering Team
 - **Consulted**: Runtime Ops, Multi-Agent Orchestrators
@@ -122,7 +122,7 @@ agents.resume({
 ### 5.2 Negative Consequences (Tradeoffs & Mitigations)
 
 - **Tradeoff 1**: A resumed session mounts no preset and receives no controller selection alignment.
-  - *Mitigation*: Documented as residual risk for a separate preset persistence decision.
+  - *Mitigation*: Amended by [ADR-0044](./0044-host-controller-cold-resume-and-target-preset-setup.md); the host session controller now owns preset setup and resume bookkeeping when available, and the model-triple projection applies only to the legacy fallback path.
 - **Tradeoff 2**: A resolver that is not injected degrades silently to an optionless resume.
   - *Mitigation*: The single production call site always injects, pinned by dedicated tests.
 
@@ -152,6 +152,7 @@ agents.resume({
 ## 7. Status History & Related Artifacts
 
 - **2026-10-29**: Proposed and accepted with the fix for issue #10.
+- **2026-12-21**: Residual preset risk resolved by [ADR-0044](./0044-host-controller-cold-resume-and-target-preset-setup.md) for issue #59.
 - **Resolves**: Root-cause failure in cold resume prompt assembly identified in ADR-0036.
 - **Related ADRs**:
   - Related to: [ADR-0015](./0015-peer-session-model-and-preset-inheritance.md)

@@ -227,7 +227,8 @@ test('apply: 插件初始化、工具注册与 System Prompt 挂载', async (t) 
   for (const toolName of expectedTools) {
     const tool = ctx.tools.get(toolName);
     assert.ok(tool, `工具 ${toolName} 必须已注册`);
-    assert.equal(tool.isConcurrencySafe, true);
+    assert.equal(typeof tool.isConcurrencySafe, 'function');
+    assert.equal(tool.isConcurrencySafe({}), true);
     assert.equal(typeof tool.execute, 'function');
     assert.ok(tool.parameters);
     assert.ok(tool.output?.schema);

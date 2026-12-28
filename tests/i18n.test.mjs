@@ -249,6 +249,7 @@ test('ADR-0023: 标准化英文异常错误码合规性测试', () => {
   const expectedCodes = [
     '[InvalidParameter]',
     '[TargetNotFound]',
+    '[ResumeFailed]',
     '[SelfCallForbidden]',
     '[AmbiguousPrefix]',
     '[WildcardForbidden]',
@@ -392,5 +393,4 @@ test('ADR-0023: 原生工具执行摘要与双层渲染中英双语输出验证'
   assert.ok(!createEnWithoutTask.includes(';'));
   assert.ok(!/[\u4e00-\u9fa5]/.test(createEnWithoutTask));
 });
-
 
